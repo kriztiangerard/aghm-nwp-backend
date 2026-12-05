@@ -293,7 +293,7 @@
     "category": "gateway_router",
     "product_line": "Gigabit VPN Routers",
     "gateway_router_specs": {
-      "wan_ports": 4,
+      "wan_ports": 2,
       "lan_ports": 0,
       "max_throughput_mbps": 1000,
       "max_power_draw_w": 12,
@@ -303,10 +303,12 @@
       "sfp_form_factor": "SFP"
     },
     "switch_specs": {
-      "port_count": 8,
+      "port_count": 10,
       "poe_ports": 8,
       "poe_budget_w": 64,
-      "layer": 2
+      "layer": 2,
+      "sfp_ports": 2,
+      "sfp_form_factor": "SFP"
     },
     "controller_specs": {
       "controller_type": "integrated",
