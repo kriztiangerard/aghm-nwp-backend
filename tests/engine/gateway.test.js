@@ -1096,3 +1096,92 @@ test('shared selector keeps the synthetic SUNSETTING AP eligible', () => {
   assert.equal(result.sku.sku, 'SYN-AP-003');
   assert.equal(result.sku.status, 'SUNSETTING');
 });
+
+
+// C1: gateway failure reasons
+const c1Cases = [
+  {
+    name: 'no current gateway retains availability message',
+    devices: [
+      { status: 'DISCONTINUED', dual_wan: true }
+    ],
+    reason: 'No purchasable (ACTIVE or SUNSETTING) SKUs available'
+  },
+  {
+    name: 'current gateways without dual WAN report the requirement',
+    devices: [
+      { dual_wan: false }
+    ],
+    reason: 'No current gateway supports the required dual-WAN configuration'
+  },
+  {
+    name: 'unknown dual WAN reports unconfirmed capability',
+    devices: [
+      { dual_wan: null }
+    ],
+    reason: 'No current gateway has confirmed dual-WAN capability',
+    flag: 'GATEWAY_DUAL_WAN_UNKNOWN'
+  },
+  {
+    name: 'qualifying dual-WAN gateway without price reports pricing',
+    devices: [
+      { dual_wan: true, price: null }
+    ],
+    reason: 'All qualifying SKUs are unpriced'
+  },
+  {
+    name: 'dual-WAN gateway with insufficient throughput reports requirements',
+    devices: [
+      { dual_wan: true, routing_throughput_mbps: 100 }
+    ],
+    reason: 'No purchasable SKU meets the requirements'
+  },
+  {
+    name: 'discontinued dual-WAN gateway does not hide capability failure',
+    devices: [
+      { dual_wan: false },
+      { status: 'DISCONTINUED', dual_wan: true }
+    ],
+    reason: 'No current gateway supports the required dual-WAN configuration'
+  }
+];
+
+for (const scenario of c1Cases) {
+  test('C1: ' + scenario.name, () => {
+    const ctx = createCtx();
+
+    const catalog = scenario.devices.map((device, i) =>
+      makeGateway({
+        sku: 'C1-GW-' + i,
+        vendor: 'TestVendor',
+        status: 'ACTIVE',
+        price: 100,
+        routing_throughput_mbps: 1000,
+        ...device
+      })
+    );
+
+    const result = selectGateway({
+      catalog,
+      vendor: 'TestVendor',
+      requirements: {
+        redundancy: 'backupWan',
+        securityTier: 'base',
+        throughputMetric: 'routing_throughput',
+        requiredMbps: 500,
+        vpnTunnelsNeeded: { CE: 0, HP: 0 }
+      },
+      plan: 'cost_efficient',
+      ctx
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.unmet.reason, scenario.reason);
+    assert.equal(ctx.unmet.length, 1);
+    assert.deepEqual(ctx.unmet[0], result.unmet);
+
+    if (scenario.flag) {
+      assert.ok(ctx.flags.some(f => f.code === scenario.flag));
+    }
+  });
+}
