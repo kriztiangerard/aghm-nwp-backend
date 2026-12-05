@@ -66,7 +66,8 @@
       "poe_ports": 8,
       "poe_budget_w": 64,
       "switching_capacity_gbps": 16,
-      "layer": 2
+      "layer": 2,
+      "poe_standard": "at"
     }
   },
   {
@@ -113,7 +114,8 @@
       "poe_ports": 16,
       "poe_budget_w": 124,
       "switching_capacity_gbps": 32,
-      "layer": 2
+      "layer": 2,
+      "poe_standard": "at"
     }
   },
   {
@@ -210,7 +212,8 @@
       "poe_budget_w": 65,
       "switching_capacity_gbps": 16,
       "max_power_draw_w": 86.07,
-      "layer": 2
+      "layer": 2,
+      "poe_standard": "at"
     }
   },
   {
@@ -263,7 +266,8 @@
       "sfp_form_factor": "SFP",
       "switching_capacity_gbps": 52,
       "max_power_draw_w": 244.6,
-      "layer": 2
+      "layer": 2,
+      "poe_standard": "at"
     }
   },
   {
@@ -316,7 +320,8 @@
       "sfp_form_factor": "SFP",
       "switching_capacity_gbps": 104,
       "max_power_draw_w": 462.5,
-      "layer": 2
+      "layer": 2,
+      "poe_standard": "at"
     }
   }
 ]

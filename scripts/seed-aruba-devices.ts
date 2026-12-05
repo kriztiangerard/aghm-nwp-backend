@@ -483,6 +483,10 @@ async function upsertDeviceWithSpecs(
       deviceId,
       device.switch_specs
     );
+    await client.query(
+      "UPDATE switch_specifications SET poe_standard = $2 WHERE device_id = $1",
+      [deviceId, device.switch_specs.poe_standard ?? null]
+    );
   } else if (device.category === "ap") {
     if (!device.ap_specs) {
       throw new Error(`Missing AP specifications: ${device.sku}`);

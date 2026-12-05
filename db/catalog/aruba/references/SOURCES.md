@@ -61,3 +61,11 @@
   https://www.hpe.com/psnow/doc/a00022241enw
 - Official datasheet:
   https://instant-on.hpe.com/files/DS_AIO_AP17.pdf
+
+## Added 2026-12-05
+
+- IDS/IPS throughput: SG1004 (S0G33A) 980 Mbps, SG2505P (S0G34A) 2400 Mbps, from the
+  [HPE Instant On Secure Gateways data sheet](https://media.dustin.eu/media/d2000010011451930/aruba-instant-on-sg1004-s%C3%A4kerhetsgateway-productdatasheetbrochure.pdf)
+  (reseller-hosted copy; 1518-byte packets, bi-directional).
+- `poe_standard: at` for the Class 4 PoE switches
+  ([HPE 1830 series](https://www.hpe.com/ie/en/instant-on/switches/1830-series.html): up to 30 W per port).

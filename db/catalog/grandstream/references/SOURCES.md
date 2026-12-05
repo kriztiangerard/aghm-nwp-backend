@@ -73,6 +73,10 @@ discontinued.
    hardware if a deployment depends on exact port numbering.
    GWN7002/GWN7003 have only 2 small PoE-out ports, so (like Omada ER706WP-4G) they use
    plain `lan_ports` without `switch_specs`.
+   Both `gateway_router_specs` and `switch_specs` carry the device's **total** published SFP
+   ports (GCC6010/6011: 2 x 2.5G SFP; GCC6020: 1 x SFP+; GCC6021: 4 x SFP+), because the
+   engine rejects a device whose two blocks disagree. `switch_specs.port_count` is the LAN
+   copper ports plus that SFP total.
 3. **Firewall specs.** Only gateways with a published security throughput get `firewall_specs`
    and the `firewall` capability. GWN700x have a built-in firewall but Grandstream publishes
    no firewall/IPS throughput, so they have neither (the engine flags rather than guesses).

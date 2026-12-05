@@ -118,13 +118,15 @@
       "wan_ports": 3
     },
     "switch_specs": {
-      "port_count": 4,
+      "port_count": 6,
       "copper_ports": 4,
       "poe_ports": 4,
       "poe_budget_w": 36,
       "poe_standard": "at",
       "switching_capacity_gbps": 20,
-      "layer": 2
+      "layer": 2,
+      "sfp_ports": 2,
+      "sfp_form_factor": "SFP"
     },
     "controller_specs": {
       "controller_type": "integrated",
@@ -153,7 +155,9 @@
       "lan_ports": 0,
       "max_throughput_mbps": 2500,
       "vpn_supported": true,
-      "ha_capability": null
+      "ha_capability": null,
+      "sfp_ports": 2,
+      "sfp_form_factor": "SFP"
     },
     "firewall_specs": {
       "firewall_throughputs_mbps": 900,
@@ -212,13 +216,15 @@
       "wan_ports": 3
     },
     "switch_specs": {
-      "port_count": 3,
+      "port_count": 4,
       "copper_ports": 3,
       "poe_ports": 3,
       "poe_budget_w": 120,
       "poe_standard": "at",
       "switching_capacity_gbps": 26,
-      "layer": 2
+      "layer": 2,
+      "sfp_ports": 1,
+      "sfp_form_factor": "SFP+"
     },
     "controller_specs": {
       "controller_type": "integrated",
@@ -248,7 +254,7 @@
       "max_throughput_mbps": 10000,
       "vpn_supported": true,
       "ha_capability": true,
-      "sfp_ports": 1,
+      "sfp_ports": 4,
       "sfp_form_factor": "SFP+"
     },
     "firewall_specs": {
@@ -259,14 +265,14 @@
       "wan_ports": 5
     },
     "switch_specs": {
-      "port_count": 23,
+      "port_count": 24,
       "copper_ports": 20,
       "poe_ports": 20,
       "poe_budget_w": 370,
       "poe_standard": "bt3",
       "switching_capacity_gbps": 152,
       "layer": 2,
-      "sfp_ports": 3,
+      "sfp_ports": 4,
       "sfp_form_factor": "SFP+"
     },
     "controller_specs": {
