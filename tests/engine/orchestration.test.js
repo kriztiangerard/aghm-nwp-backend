@@ -2733,3 +2733,76 @@ test('AC6 continues producing other vendor plans when controller selection is un
     ),
   );
 });
+
+
+// C1: plan-level gateway messages
+for (const scenario of [
+  {
+    name: 'unsupported dual WAN',
+    dualWan: false,
+    reason: 'No current gateway supports the required dual-WAN configuration'
+  },
+  {
+    name: 'unconfirmed dual WAN',
+    dualWan: null,
+    reason: 'No current gateway has confirmed dual-WAN capability'
+  }
+]) {
+  test('C1: plan preserves ' + scenario.name, () => {
+    const { buildPlan } = require('../../src/types/engine/orchestration');
+    const { selectGateway } = require('../../src/types/engine/devices/gateway');
+    const ctx = createCtx();
+
+    const testCatalog = catalog.map(sku =>
+      sku.category === 'gateway'
+        ? {
+            ...sku,
+            status: 'ACTIVE',
+            dual_wan: scenario.dualWan,
+            price: 1000
+          }
+        : sku
+    );
+
+    const testRequirements = {
+      ...requirements,
+      redundancy: 'backupWan',
+      securityTier: 'base'
+    };
+
+    assert.ok(testCatalog.some(
+      sku => sku.category === 'gateway' &&
+             sku.vendor === omadaVendor.name
+    ));
+
+    const plan = buildPlan(
+      omadaVendor,
+      'CE',
+      testRequirements,
+      input,
+      testCatalog,
+      ctx,
+      { selectGateway }
+    );
+
+    assert.equal(plan.complete, false);
+
+    const gatewayUnmet = plan.unmet.filter(
+      item => item.category === 'gateway'
+    );
+
+    assert.equal(gatewayUnmet.length, 1);
+    assert.equal(gatewayUnmet[0].reason, scenario.reason);
+    assert.equal(gatewayUnmet[0].vendor, omadaVendor.name);
+
+    assert.ok(ctx.unmet.some(
+      item => item.category === 'gateway' &&
+              item.reason === scenario.reason
+    ));
+
+    assert.equal(
+      plan.items.some(item => item.category === 'gateway'),
+      false
+    );
+  });
+}

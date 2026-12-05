@@ -5,7 +5,7 @@
 // Produces: SelectionResult (gateway)
 // Rules: pure function (no I/O), constants from params.js, assumptions via ctx.
 
-const { selectSku } = require('../select.js');
+const { selectSku, filterByLifecycle, unmetResult } = require('../select.js');
 const { addFlag, addLedger, createCtx } = require('../ctx.js');
 
 // One selection pass. vpnTunnelsNeeded is 0 when VPN is not being required.
@@ -134,6 +134,27 @@ function selectGatewayPass({ catalog, vendor, requirements, plan, cePick, ctx, v
   const selectForTier = (tierPool) => {
     if (!needsDualWan) {
       return selectSku({ ...selectionArgs, pool: tierPool, qty: 1 });
+    }
+
+    const currentGateways = filterByLifecycle(tierPool);
+
+    // Distinguish unavailable models from unmet dual-WAN capability.
+    if (
+      currentGateways.length > 0 &&
+      !currentGateways.some((sku) => sku.dual_wan === true)
+    ) {
+      const hasUnknownCapability = currentGateways.some(
+        (sku) => sku.dual_wan === undefined || sku.dual_wan === null
+      );
+
+      return unmetResult(
+        ctx,
+        'gateway',
+        vendor,
+        hasUnknownCapability
+          ? 'No current gateway has confirmed dual-WAN capability'
+          : 'No current gateway supports the required dual-WAN configuration'
+      );
     }
 
     const dualWanPool = tierPool.filter(
