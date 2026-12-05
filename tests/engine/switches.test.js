@@ -948,3 +948,101 @@ test('excludes the synthetic null-price switch and flags it when a priced candid
     ctx.flags.some((flag) => flag.code === 'UNPRICED_SKUS_EXCLUDED'),
   );
 });
+
+
+// C4: core port compatibility
+const c4Scenarios = [
+  {
+    name: 'rejects SFP-only core for copper gateway link',
+    backbone: 'fiber',
+    copper: 0,
+    sfp: 8,
+    expected: false
+  },
+  {
+    name: 'accepts mixed-port core for fiber backbone',
+    backbone: 'fiber',
+    copper: 1,
+    sfp: 3,
+    expected: true
+  },
+  {
+    name: 'rejects insufficient fiber uplink ports',
+    backbone: 'fiber',
+    copper: 24,
+    sfp: 2,
+    expected: false
+  },
+  {
+    name: 'rejects insufficient copper backbone ports',
+    backbone: 'copper',
+    copper: 3,
+    sfp: 8,
+    expected: false
+  },
+  {
+    name: 'accepts sufficient copper backbone ports',
+    backbone: 'copper',
+    copper: 4,
+    sfp: 0,
+    expected: true
+  },
+  {
+    name: 'accepts redundant fiber cores with reserved copper',
+    backbone: 'fiber',
+    copper: 1,
+    sfp: 3,
+    coreQty: 2,
+    uplinks: 2,
+    expected: true
+  }
+];
+
+for (const scenario of c4Scenarios) {
+  test('C4: ' + scenario.name, () => {
+    const { selectCoreSwitch } =
+      require('../../src/types/engine/devices/switches.js');
+
+    const { createCtx } =
+      require('../../src/types/engine/ctx.js');
+
+    const ctx = createCtx();
+
+    const core = {
+      sku: 'C4-CORE',
+      vendor: 'Test Vendor',
+      category: 'switch',
+      status: 'ACTIVE',
+      price: 10000,
+      line_rank: 1,
+      copper_ports: scenario.copper,
+      sfp_ports: scenario.sfp,
+      port_count: scenario.copper + scenario.sfp
+    };
+
+    const result = selectCoreSwitch({
+      catalog: [core],
+      vendor: 'Test Vendor',
+      requirements: {
+        backbone: scenario.backbone
+      },
+      plan: 'CE',
+      ctx,
+      accessSwitches: [{ qty: 3 }],
+      uplinksPerSwitch: scenario.uplinks ?? 1,
+      coreSwitchQuantity: scenario.coreQty ?? 1
+    });
+
+    assert.equal(result.ok, scenario.expected);
+
+    if (scenario.expected) {
+      assert.equal(result.coreSwitch.sku.sku, core.sku);
+      assert.equal(
+        result.coreSwitch.qty,
+        scenario.coreQty ?? 1
+      );
+    } else {
+      assert.equal(result.unmet.category, 'switch');
+    }
+  });
+}

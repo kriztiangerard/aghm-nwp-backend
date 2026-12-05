@@ -428,8 +428,14 @@ function selectCoreSwitch({
     const ports = getCorePortCounts(switchSku);
     if (!ports) return false;
 
-    return ports.copperPorts + ports.sfpPorts >= requiredAccessPorts + 1 &&
-      (!fiberBackbone || ports.sfpPorts >= requiredAccessPorts);
+    // The topology uses a copper gateway-to-core connection.
+    // Reserve the actual port type required by each connection.
+    if (fiberBackbone) {
+      return ports.copperPorts >= 1 &&
+        ports.sfpPorts >= requiredAccessPorts;
+    }
+
+    return ports.copperPorts >= requiredAccessPorts + 1;
   };
   const hasKnownSufficientCore = pool.some(
     (switchSku) =>
@@ -474,7 +480,7 @@ function selectCoreSwitch({
   if (!result.ok) {
     const reason =
       `No purchasable ${vendor} core switch meets the ${backbone} backbone ` +
-      `port requirements (${requiredAccessPorts} access uplinks per core switch and one gateway link).`;
+      `port requirements (${requiredAccessPorts} access uplinks per core switch and one copper gateway link).`;
     const unmet = { category: 'switch', vendor, reason };
     ctx.unmet.push(unmet);
     return { ok: false, unmet };
