@@ -9,7 +9,14 @@ const json = (statusCode, body) => ({
   body: typeof body === 'string' ? body : JSON.stringify(body),
 });
 
+// The largest form submission (every room listed as a large room) is well under this.
+const MAX_BODY_BYTES = 128 * 1024;
+
 exports.handler = async (event) => {
+  if (typeof event.body === 'string' && Buffer.byteLength(event.body) > MAX_BODY_BYTES) {
+    return json(413, { errors: [{ message: 'Request body is too large.' }] });
+  }
+
   let payload;
   try {
     payload = typeof event.body === 'string' ? JSON.parse(event.body) : (event.body || event);

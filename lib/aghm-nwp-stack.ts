@@ -255,14 +255,27 @@ export class AghmNwpStack extends cdk.Stack {
 
     // 1a. BACKEND: API Gateway routes requests to the active engine handler.
 
+    // Sites allowed to call the API from a browser: cdk.json context "allowedOrigins" (or -c allowedOrigins=...),
+    // comma-separated, e.g. "https://main.xxxx.amplifyapp.com". Unset keeps "*" and warns.
+    const allowedOrigins = String(this.node.tryGetContext('allowedOrigins') ?? '')
+      .split(',').map((origin) => origin.trim().replace(/\/$/, '')).filter(Boolean);
+    if (allowedOrigins.length === 0) {
+      cdk.Annotations.of(this).addWarningV2('nwp:cors-open',
+        'allowedOrigins is not set in cdk.json context: any website can call the API from a browser.');
+    }
+
     const httpApi = new apigwv2.HttpApi(this, 'NwpHttpApi', {
       apiName: 'NWP Engine API',
       corsPreflight: {
-       allowOrigins: ['*'], // TODO: tighten to the Amplify domain once known
+       allowOrigins: allowedOrigins.length > 0 ? allowedOrigins : ['*'],
        allowMethods: [apigwv2.CorsHttpMethod.POST],
        allowHeaders: ['Content-Type'],
       },
     });
+
+    // The API has no login, so cap the request rate to limit cost and load from abuse.
+    const defaultStage = httpApi.defaultStage!.node.defaultChild as apigwv2.CfnStage;
+    defaultStage.defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };
 
     const engineIntegration = new HttpLambdaIntegration(
       'EngineIntegration',
