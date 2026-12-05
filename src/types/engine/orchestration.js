@@ -22,6 +22,7 @@ const { computePoeBudget } = require('./devices/poe');
 const { selectSwitches } = require('./devices/switches');
 const { selectDefaultVendors } = require('./default-vendor.js');
 const controllerStep = require('./devices/controller');
+const PARAMS = require('./params');
 
 const {
   computeRequiredRackUnits,
@@ -332,6 +333,81 @@ function collectCePicks(plan, vendorName, catalog) {
   };
 }
 
+// A Wi-Fi standard counts as met only if the switches can also serve its access points. When they cannot,
+// this retries with lower PoE classes of the same standard first, then with each lower standard. Each attempt
+// records on its own context, and only the attempt that is used is kept. If none works, the first one stands.
+function selectWirelessAndSwitches({ vendor, planType, planRequirements, input, catalog, ctx, steps, cePicks }) {
+  const attempt = (overrides) => {
+    const scratch = createCtx();
+    const apResult = steps.selectAccessPoints({
+      catalog,
+      vendor: vendor.name,
+      requirements: planRequirements,
+      plan: planType,
+      cePick: cePicks.accessPoint,
+      ctx: scratch,
+      input,
+      ...overrides,
+    });
+    const outcome = { scratch, apResult, requirements: planRequirements, poeBudget: null, switchResult: null };
+
+    require('./contracts').validateSelectionResult(apResult);
+    if (!apResult.ok) return outcome;
+
+    // NWP-ENGINE-019 AC3: PoE, switching, topology and the output all use the sizing the AP selection
+    // actually used, which differs from the shared requirement after a Wi-Fi fallback.
+    const wireless = apResult.wireless ?? planRequirements.wireless;
+    if (Array.isArray(wireless?.[planType]?.perFloor)) {
+      outcome.requirements = { ...planRequirements, wireless };
+    }
+
+    if (typeof steps.computePoeBudget !== 'function') return outcome;
+    outcome.poeBudget = steps.computePoeBudget({
+      requirements: outcome.requirements,
+      apSelection: apResult,
+      plan: planType,
+      ctx: scratch,
+    });
+
+    if (typeof steps.selectSwitches !== 'function' || outcome.poeBudget === null) return outcome;
+    outcome.switchResult = steps.selectSwitches({
+      catalog,
+      vendor: vendor.name,
+      requirements: outcome.requirements,
+      poeBudget: outcome.poeBudget,
+      apSelection: apResult,
+      plan: planType,
+      cePick: cePicks.switches,
+      ctx: scratch,
+    });
+    return outcome;
+  };
+
+  const first = attempt({});
+  let chosen = first;
+
+  if (first.apResult.ok && first.switchResult?.ok === false) {
+    const chain = PARAMS.WIFI_FALLBACK_CHAIN;
+    const from = chain.indexOf(first.requirements.wireless?.standard);
+    const retries = (from === -1 ? [] : chain.slice(from)).flatMap((startStandard, index) =>
+      [undefined, ['af', 'at'], ['af']]
+        .filter((allowedPoeStandards) => index > 0 || allowedPoeStandards !== undefined)
+        .map((allowedPoeStandards) => ({ startStandard, allowedPoeStandards })));
+
+    for (const retry of retries) {
+      const next = attempt(retry);
+      if (next.apResult.ok && next.switchResult?.ok === true) {
+        chosen = next;
+        break;
+      }
+    }
+  }
+
+  for (const key of ['ledger', 'flags', 'unmet']) ctx[key].push(...chosen.scratch[key]);
+  if (chosen.switchResult?.ok === true) chosen.switchResult.flags = ctx.flags;
+  return chosen;
+}
+
 function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
   const selectorPlan = planType === 'CE'
     ? 'cost_efficient'
@@ -413,27 +489,20 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
 
   // AP selection is optional until the caller supplies the selector.
   // This preserves existing gateway-only orchestration tests.
-  if (typeof steps.selectAccessPoints === 'function') {
-    apResult = steps.selectAccessPoints({
-      catalog,
-      vendor: vendor.name,
-      requirements: planRequirements,
-      plan: planType,
-      cePick: cePicks.accessPoint,
-      ctx,
-      input,
-    });
+  let wirelessOutcome = null;
 
-    validateSelectionResult(apResult);
+  if (typeof steps.selectAccessPoints === 'function') {
+    wirelessOutcome = selectWirelessAndSwitches({
+      vendor, planType, planRequirements, input, catalog, ctx, steps, cePicks,
+    });
+    apResult = wirelessOutcome.apResult;
     assertSelectedVendor(apResult, vendor, 'access_point');
 
     if (apResult.ok) {
-      // NWP-ENGINE-019 AC3: PoE, switching, topology and the output all use the sizing the AP selection
-      // actually used, which differs from the shared requirement after a Wi-Fi 6E fallback.
-      const wireless = apResult.wireless ?? planRequirements.wireless;
+      planRequirements = wirelessOutcome.requirements;
+      const wireless = planRequirements.wireless;
       const sizing = wireless?.[planType];
       if (sizing && Array.isArray(sizing.perFloor)) {
-        planRequirements = { ...planRequirements, wireless };
         plan.wireless = {
           standard: wireless.standard,
           requestedStandard: reqs.wireless?.standard ?? wireless.standard,
@@ -457,42 +526,19 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
     }
   }
 
-    // PoE budgeting requires a successful AP selection.
+  // PoE budgeting requires a successful AP selection.
   // If AP selection failed, preserve the incomplete plan and continue orchestration.
-  let poeBudget = null;
-
-  if (
-    typeof steps.computePoeBudget === 'function' &&
-    apResult?.ok === true
-  ) {
-    poeBudget = steps.computePoeBudget({
-      requirements: planRequirements,
-      apSelection: apResult,
-      plan: planType,
-      ctx,
-    });
-
-    plan.poeBudget = poeBudget;
-  }
+  const poeBudget = wirelessOutcome?.poeBudget ?? null;
+  if (poeBudget !== null) plan.poeBudget = poeBudget;
 
   // Switch selection requires both a successful AP selection and a PoE budget.
   // The switch selector has a different result contract from gateway/AP selectors.
+  const switchResult = wirelessOutcome?.switchResult ?? null;
   if (
     typeof steps.selectSwitches === 'function' &&
     apResult?.ok === true &&
     poeBudget !== null
   ) {
-    const switchResult = steps.selectSwitches({
-      catalog,
-      vendor: vendor.name,
-      requirements: planRequirements,
-      poeBudget,
-      apSelection: apResult,
-      plan: planType,
-      cePick: cePicks.switches,
-      ctx,
-    });
-
     if (!switchResult || typeof switchResult.ok !== 'boolean') {
       throw new TypeError(
         'Switch selector must return an object with an ok boolean flag.',

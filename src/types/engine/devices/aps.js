@@ -4,6 +4,7 @@
 const { selectSku: defaultSelectSku } = require('../select.js');
 const { wirelessRequirements } = require('../requirements/wireless.js');
 const { addFlag, addLedger, createCtx } = require('../ctx.js');
+const PARAMS = require('../params.js');
 
 function getApSpecs(sku) {
   return sku.ap_specs || sku.apSpecs || sku;
@@ -56,6 +57,11 @@ function matchesGeneration(sku, target) {
   // NWP-ENGINE-019 AC12: the Wi-Fi 6 requirement is a minimum, so 6E and Wi-Fi 7 access points also qualify.
   if (target === '6') {
     return standard >= 6;
+  }
+
+  // Wi-Fi 5 is only ever reached as a fallback.
+  if (target === '5') {
+    return standard >= 5;
   }
 
   return false;
@@ -116,6 +122,10 @@ function selectAccessPoints({
   cePick,
   ctx,
   input,
+  // Used when a retry has to begin below the requested standard, or to leave out access points whose
+  // PoE class the vendor's switches cannot supply.
+  startStandard,
+  allowedPoeStandards,
   selectSku = defaultSelectSku,
   wirelessRequirementsFn = wirelessRequirements,
 }) {
@@ -176,7 +186,9 @@ function selectAccessPoints({
     );
 
     return selectSku({
-      pool: pool.filter(hasPlanningData),
+      pool: pool.filter((sku) =>
+        hasPlanningData(sku) &&
+        (!allowedPoeStandards || allowedPoeStandards.includes(getPoeStandard(sku)))),
       predicate: (sku) =>
         matchesGeneration(sku, wireless.standard),
       plan: selectionPlan,
@@ -188,46 +200,53 @@ function selectAccessPoints({
     });
   };
 
+  // Try the requested standard, then each lower one, until a qualifying access point is found.
+  const chainFrom = PARAMS.WIFI_FALLBACK_CHAIN.indexOf(startStandard ?? target);
+  const chain = chainFrom === -1 ? [target] : PARAMS.WIFI_FALLBACK_CHAIN.slice(chainFrom);
   let wireless = requirements.wireless;
+  let result;
 
-  // NWP-ENGINE-019 AC3: a 6E attempt that is about to be retried must not leave an unmet requirement
-  // behind, so it runs on its own context. Only the attempt that decides the outcome is kept.
-  const attempt = createCtx();
-  let result = choose(wireless, target === '6E' ? attempt : ctx);
-  let usedFallback = false;
+  for (let index = 0; index < chain.length; index += 1) {
+    const standard = chain[index];
 
-  // If no qualifying 6E AP is available, recalculate using Wi-Fi 6.
-  if (!result.ok && target === '6E') {
-    if (!input) {
-      throw new TypeError(
-        'input is required to recalculate wireless requirements for Wi-Fi 6 fallback.'
-      );
+    if (standard !== target) {
+      if (!input) {
+        throw new TypeError(
+          'input is required to recalculate wireless requirements for a Wi-Fi standard fallback.'
+        );
+      }
+
+      // The sizing step records ledger entries about the shared requirement. Those are not repeated per
+      // plan (one fallback entry is added below), but its advisories are kept.
+      const sizing = createCtx();
+      const recalculated = wirelessRequirementsFn(input, sizing, standard);
+      sizing.flags.forEach((flag) => {
+        if (!ctx.flags?.some((known) => known.code === flag.code)) addFlag(ctx, flag.code, flag.message);
+      });
+
+      wireless = recalculated.wireless || recalculated;
+
+      if (!wireless || !wireless[plan]) {
+        throw new TypeError(
+          'Wireless requirements recalculation returned an invalid result.'
+        );
+      }
     }
 
-    // The sizing step records ledger entries about the shared requirement. Those are not repeated per
-    // plan (one fallback entry is added below), but its advisories are kept.
-    const sizing = createCtx();
-    const recalculated = wirelessRequirementsFn(input, sizing, '6');
-    sizing.flags.forEach((flag) => {
-      if (!ctx.flags?.some((known) => known.code === flag.code)) addFlag(ctx, flag.code, flag.message);
-    });
+    // NWP-ENGINE-019 AC3: an attempt that is about to be retried must not leave an unmet requirement
+    // behind, so it runs on its own context. Only the attempt that decides the outcome is kept.
+    const attempt = createCtx();
+    result = choose(wireless, attempt);
 
-    wireless = recalculated.wireless || recalculated;
-
-    if (!wireless || !wireless[plan]) {
-      throw new TypeError(
-        'Wireless requirements recalculation returned an invalid result.'
-      );
-    }
-
-    result = choose(wireless, ctx);
-    usedFallback = result.ok;
-  } else if (target === '6E') {
-    // No fallback: everything the 6E attempt recorded belongs to this plan.
-    for (const key of ['ledger', 'flags', 'unmet']) {
-      if (attempt[key].length > 0) (ctx[key] ??= []).push(...attempt[key]);
+    if (result.ok || index === chain.length - 1) {
+      for (const key of ['ledger', 'flags', 'unmet']) {
+        if (attempt[key].length > 0) (ctx[key] ??= []).push(...attempt[key]);
+      }
+      break;
     }
   }
+
+  const usedFallback = result.ok && wireless.standard !== target;
 
   if (!result.ok) {
     return result;
@@ -237,8 +256,10 @@ function selectAccessPoints({
 
   if (usedFallback) {
     const flag = {
-      code: 'WIFI_6E_FALLBACK',
-      message: `6E unavailable in ${vendor} at this tier`,
+      code: target === '6E' ? 'WIFI_6E_FALLBACK' : 'WIFI_STANDARD_FALLBACK',
+      message: target === '6E' && wireless.standard === '6'
+        ? `6E unavailable in ${vendor} at this tier`
+        : `Wi-Fi ${target} cannot be met by ${vendor}; this plan uses Wi-Fi ${wireless.standard}`,
     };
 
     flags.push(flag);
@@ -249,8 +270,9 @@ function selectAccessPoints({
         ctx,
         'wireless.planStandard',
         wireless.standard,
-        `${vendor} has no qualifying Wi-Fi 6E access point, so the ${vendor} (${plan}) plan is sized for Wi-Fi ${wireless.standard}: ` +
-          `${wireless[plan].total} access points (per floor: ${(wireless[plan].perFloor ?? []).join(', ')}). The 6E counts do not apply to this plan.`
+        `${vendor} cannot complete a Wi-Fi ${target} configuration (access points and the switches to power them), ` +
+          `so the ${vendor} (${plan}) plan is sized for Wi-Fi ${wireless.standard}: ` +
+          `${wireless[plan].total} access points (per floor: ${(wireless[plan].perFloor ?? []).join(', ')}). The Wi-Fi ${target} counts do not apply to this plan.`
       );
     }
   }

@@ -6,7 +6,9 @@
 module.exports = Object.freeze({
   M2_PER_AP: 140,                          // SOURCED (~1,500 sq ft per AP)
   M2_PER_ROOM_FALLBACK: 17.5,              // ESTIMATE
-  CEILING: { '6': 40, '6E': 55 },          // SOURCED: users per AP by Wi-Fi standard
+  CEILING: { '5': 25, '6': 40, '6E': 55 }, // users per AP by Wi-Fi standard (6, 6E SOURCED; 5 PARAM, fallback only)
+  // Preference order: a vendor that cannot complete a plan on one standard tries the next one down.
+  WIFI_FALLBACK_CHAIN: ['6E', '6', '5'],
   RT_LARGE: 0.5,                           // PARAM: large-room trigger, within the sourced 50-60% range
   U_HP: 0.65,                              // PARAM: High-Performance AP utilisation target (midpoint of 60-70%)
   G_BY_BAND: { '0-10': 0.15, '11-30': 0.30, '31+': 0.50 },  // PARAM: band upper bounds; Q25 = No -> 0
