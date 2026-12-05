@@ -366,6 +366,15 @@ function selectController(vendor, planType, counts, catalog, ctx) {
     );
   }
 
+  if (pick.controller_type === 'software') {
+    raiseFlag(
+      ctx,
+      flags,
+      'CONTROLLER_SOFTWARE_HOST_REQUIRED',
+      `${pick.sku} requires a compatible host for continuous network management. The listed controller price covers the software only; host acquisition, maintenance and operating costs are excluded. Confirm host requirements before deployment.`,
+    );
+  }
+
   return { ok: true, sku: pick, qty: 1, flags };
 }
 
