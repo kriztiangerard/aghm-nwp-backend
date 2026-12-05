@@ -110,7 +110,7 @@ function normalizeSku(raw) {
  */
 const SKU_SEPARATORS = /[\s\-_./]+/g;
 // Applied to a normalized (uppercase) SKU, repeatedly, so "TP-LINK TL-SG2008" loses both.
-const BRAND_PREFIX = /^(?:TP[\s-]?LINK\s+|TL[\s-]|UBNT[\s-]|UBIQUITI\s+|UNIFI\s+|RUIJIE\s+|REYEE\s+|RG[\s-]|CISCO\s+|HPE\s+|ARUBA\s+(?:INSTANT\s+ON\s+)?)+/;
+const BRAND_PREFIX = /^(?:TP[\s-]?LINK\s+|TL[\s-]|UBNT[\s-]|UBIQUITI\s+|UNIFI\s+|RUIJIE\s+|REYEE\s+|RG[\s-]|GRANDSTREAM[\s-]+|CISCO\s+|HPE\s+|ARUBA\s+(?:INSTANT\s+ON\s+)?)+/;
 const AMBIGUOUS = Symbol('ambiguous');
 
 function compactSku(normalized) {
