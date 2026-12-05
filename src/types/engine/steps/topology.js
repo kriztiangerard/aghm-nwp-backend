@@ -76,6 +76,28 @@ function allocate(pool, count, needsPoe, overflow) {
 
 const positiveInt = (value) => (Number.isInteger(value) && value > 0 ? value : 0);
 
+// NWP-ENGINE-019 AC6: only the Floor 1 closet, which holds the gateway and core, is the main one.
+const placementForFloor = (floorNumber, qty = 1) => ({
+  floorId: `floor-${floorNumber}`,
+  floorLabel: `Floor ${floorNumber}`,
+  closetId: `closet-${floorNumber}`,
+  closetLabel: `Floor ${floorNumber} ${floorNumber === 1 ? 'Main Network Closet' : 'Network Closet'}`,
+  qty,
+});
+
+const distributedPlacements = (qty, floorCount, startIndex = 0) => {
+  const floors = Number.isInteger(floorCount) && floorCount > 0 ? floorCount : 1;
+  if (!Number.isInteger(qty) || qty <= 0) return [];
+
+  const placements = Array.from({ length: floors }, (_, index) => placementForFloor(index + 1, 0));
+  for (let index = 0; index < qty; index += 1) {
+    const floorIndex = ((startIndex + index) % floors) + 1;
+    placements[floorIndex - 1].qty += 1;
+  }
+
+  return placements.filter((placement) => placement.qty > 0);
+};
+
 function buildTopology(plan, reqs, input, ctx, catalog) {
   if (!plan || typeof plan !== 'object' || !Array.isArray(plan.items) || !plan.bom || !Array.isArray(plan.bom.lines)) {
     throw new ValidationError('plan', 'Plan must have items and a bom with lines.');
@@ -138,7 +160,8 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
 
   const nodes = [];
   const edges = [];
-  const addNode = (node) => {
+  const addNode = (node, placements) => {
+    if (Array.isArray(placements) && placements.length > 0) node.placements = placements;
     nodes.push(compact(node));
     return node.id;
   };
@@ -189,7 +212,7 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
     qty: gatewayItem.qty,
     status: gateway.status,
     integrates: integratesController ? ['firewall', 'controller'] : ['firewall'],
-  });
+  }, [placementForFloor(1, gatewayItem.qty)]);
 
   // The firewall is always a separate logical node tied to the gateway SKU (no vendor has a dedicated firewall).
   const firewallId = addNode({
@@ -204,6 +227,7 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
   let controllerId = null;
   if (controllerItem) {
     const controller = describe(controllerItem);
+    // A cloud controller is not equipment in a closet.
     controllerId = addNode({
       id: `controller-${controller.sku}-0`,
       role: 'controller',
@@ -212,12 +236,29 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
       sku: controller.sku,
       qty: controllerItem.qty,
       status: controller.status,
-    });
+    }, controller.row?.controller_type === 'cloud' ? undefined : [placementForFloor(1, controllerItem.qty)]);
   }
 
   // ---- Switches: one node per unit, so each device can attach to exactly one switch ----
   // The first switch item is the core; every later switch item is an access switch.
   // With a single switch item there is no separate access layer, so the core units also serve the edge.
+  // NWP-ENGINE-019 AC6: an access switch sits on the floor it was sized for, and a separate core on
+  // Floor 1. Items without floor data keep the even spread.
+  const hasAccessLayer = switchItems.length > 1;
+  const switchPlacements = (item, layer, ordinal) => {
+    if (Number.isInteger(item.floor)) return [placementForFloor(item.floor, 1)];
+    if (layer === 'core' && hasAccessLayer) return [placementForFloor(1, 1)];
+    return distributedPlacements(1, input.floors, ordinal);
+  };
+  if (hasAccessLayer && input.floors > 1 && !Number.isInteger(switchItems[0].floor)) {
+    addLedger(
+      ctx,
+      'topology.coreFloor',
+      'Floor 1',
+      'ESTIMATE: the core switch is drawn in the Floor 1 network closet; confirm its location through a site survey.'
+    );
+  }
+
   const skuCounters = new Map();
   const nextIndex = (sku) => {
     const index = skuCounters.get(sku) ?? 0;
@@ -226,19 +267,24 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
   };
 
   const switchUnits = [];
+  let switchOrdinal = 0;
   switchItems.forEach((item, itemIndex) => {
     const info = describe(item);
     const layer = itemIndex === 0 ? 'core' : 'access';
     for (let unit = 0; unit < item.qty; unit += 1) {
-      const id = addNode({
-        id: `switch-${item.sku}-${nextIndex(item.sku)}`,
-        role: 'switch',
-        layer,
-        label: info.label,
-        sku: item.sku,
-        qty: 1,
-        status: info.status,
-      });
+      const id = addNode(
+        {
+          id: `switch-${item.sku}-${nextIndex(item.sku)}`,
+          role: 'switch',
+          layer,
+          label: info.label,
+          sku: item.sku,
+          qty: 1,
+          status: info.status,
+        },
+        switchPlacements(item, layer, switchOrdinal)
+      );
+      switchOrdinal += 1;
       switchUnits.push({ id, layer, sku: item.sku, row: info.row });
     }
   });
@@ -247,20 +293,36 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
   const accessUnits = switchUnits.filter((unit) => unit.layer === 'access');
   const poolUnits = accessUnits.length > 0 ? accessUnits : coreUnits;
 
+  // NWP-ENGINE-019 AC6: place APs by the per-floor counts this plan was sized with, when they add up.
+  function apPlacements(qty) {
+    const perFloor = plan.wireless?.perFloor ?? reqs.wireless?.[plan.planType]?.perFloor;
+    const usable = Array.isArray(perFloor) &&
+      perFloor.length === input.floors &&
+      perFloor.every((count) => Number.isInteger(count) && count >= 0) &&
+      perFloor.reduce((sum, count) => sum + count, 0) === qty;
+    if (!usable) return distributedPlacements(qty, input.floors, 0);
+    return perFloor
+      .map((count, index) => placementForFloor(index + 1, count))
+      .filter((placement) => placement.qty > 0);
+  }
+
   // ---- Access points: one grouped node with the plan total (TOPO-003 AC10) ----
   const apQty = apItem ? apItem.qty : 0;
   let apId = null;
   if (apItem) {
     const ap = describe(apItem);
-    apId = addNode({
-      id: `access_point-${ap.sku}-0`,
-      role: 'access_point',
-      layer: 'edge',
-      label: ap.label,
-      sku: ap.sku,
-      qty: apItem.qty,
-      status: ap.status,
-    });
+    apId = addNode(
+      {
+        id: `access_point-${ap.sku}-0`,
+        role: 'access_point',
+        layer: 'edge',
+        label: ap.label,
+        sku: ap.sku,
+        qty: apItem.qty,
+        status: ap.status,
+      },
+      apPlacements(apItem.qty)
+    );
   }
 
   // ---- Client groups: one grouped node per kind, carrying a count ----
@@ -294,14 +356,17 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
       continue;
     }
 
-    groupNodeIds[group.kind] = addNode({
-      id: `client-${group.kind}`,
-      role: 'client_group',
-      layer: 'edge',
-      label: group.label,
-      count,
-      clientKind: group.kind,
-    });
+    groupNodeIds[group.kind] = addNode(
+      {
+        id: `client-${group.kind}`,
+        role: 'client_group',
+        layer: 'edge',
+        label: group.label,
+        count,
+        clientKind: group.kind,
+      },
+      distributedPlacements(count, input.floors, 0)
+    );
   }
 
   // ---- Attachment: fixed fill rule over the pool, in plan order (AC4) ----
@@ -393,4 +458,4 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
   return { nodes, edges };
 }
 
-module.exports = { buildTopology };
+module.exports = { buildTopology, distributedPlacements, placementForFloor };

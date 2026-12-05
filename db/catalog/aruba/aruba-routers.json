@@ -25,7 +25,8 @@
     "firewall_specs": {
       "firewall_throughputs_mbps": 980,
       "vpn_throughput_mbps": 930,
-      "max_concurrent_sessions": 16384
+      "max_concurrent_sessions": 16384,
+      "idps_throughput_mbps": 980
     }
   },
   {
@@ -55,7 +56,8 @@
     "firewall_specs": {
       "firewall_throughputs_mbps": 2300,
       "vpn_throughput_mbps": 2300,
-      "max_concurrent_sessions": 16384
+      "max_concurrent_sessions": 16384,
+      "idps_throughput_mbps": 2400
     },
     "switch_specs": {
       "port_count": 4,

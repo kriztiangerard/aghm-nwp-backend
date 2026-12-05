@@ -13,7 +13,9 @@
     "category": "switch",
     "product_line": "Enterprise Campus",
     "switch_specs": {
-      "port_count": 31,
+      "port_count": 28,
+      "sfp_ports": 4,
+      "sfp_form_factor": "SFP28",
       "layer": 3,
       "switching_capacity_gbps": 460,
       "max_power_draw_w": 150
@@ -36,9 +38,11 @@
     "category": "switch",
     "product_line": "Enterprise Campus",
     "switch_specs": {
-      "port_count": 31,
+      "port_count": 28,
+      "sfp_ports": 4,
+      "sfp_form_factor": "SFP28",
       "poe_ports": 24,
-      "poe_budget_w": 2250,
+      "poe_budget_w": 1050,
       "layer": 3,
       "switching_capacity_gbps": 460,
       "max_power_draw_w": 150
@@ -61,7 +65,9 @@
     "category": "switch",
     "product_line": "Enterprise Campus",
     "switch_specs": {
-      "port_count": 55,
+      "port_count": 52,
+      "sfp_ports": 4,
+      "sfp_form_factor": "SFP28",
       "poe_ports": 48,
       "poe_budget_w": 2150,
       "layer": 3,

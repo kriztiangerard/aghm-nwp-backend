@@ -42,6 +42,23 @@ const QKEY = Object.freeze({
   management: 'Q26',
 });
 
+// Upper bounds on request values, equal to the questionnaire's own limits (frontend
+// questionnaireLimits.ts). The API is public, so a direct request must not be able to ask for
+// arrays or sizing work far beyond what the form allows.
+const LIMITS = Object.freeze({
+  floors: 20,
+  roomsPerFloor: 100,
+  floorArea: 5000,
+  largeRoomOccupancy: 2000,
+  internetMbps: 10000,
+  wiredPcs: 1500,
+  wifiDevices: 2500,
+  voipPhones: 500,
+  cameras: 500,
+  apps: 20,
+  text: 200,
+});
+
 const APP_NONE = 'None of the above';
 const APP_VOIP = 'VoIP';
 const APP_CAMERAS = 'Security camera viewing';
@@ -97,7 +114,12 @@ function requireInt(raw, key, { min = 0, max, label = key } = {}) {
   return number;
 }
 
-function countOrNo(value, key) {
+function atMost(value, max, key) {
+  if (value > max) fail(key, `Must be ${max} or fewer.`);
+  return value;
+}
+
+function countOrNo(value, key, max) {
   if (isBlank(value) || isNo(value)) return 0;
 
   const number = Number(value);
@@ -106,7 +128,7 @@ function countOrNo(value, key) {
     fail(key, 'Must be a non-negative whole number or "No".');
   }
 
-  return number;
+  return atMost(number, max, key);
 }
 
 function mapLocations(value) {
@@ -154,11 +176,13 @@ function normalize(rawAnswers, ctx) {
     min: 1,
     label: 'Floors',
   });
+  atMost(floors, LIMITS.floors, QKEY.floors);
 
   const roomsPerFloor = requireInt(raw, QKEY.roomsPerFloor, {
     min: 1,
     label: 'Rooms per floor',
   });
+  atMost(roomsPerFloor, LIMITS.roomsPerFloor, QKEY.roomsPerFloor);
 
   // Step 2: Conditional nulling for questions that no longer apply.
   if (isNo(raw[QKEY.growthExpected])) {
@@ -166,13 +190,15 @@ function normalize(rawAnswers, ctx) {
     raw[QKEY.newSites] = null;
   }
 
-  const voipPhones = countOrNo(raw[QKEY.voipPhones], QKEY.voipPhones);
-  const cameras = countOrNo(raw[QKEY.cameras], QKEY.cameras);
+  const voipPhones = countOrNo(raw[QKEY.voipPhones], QKEY.voipPhones, LIMITS.voipPhones);
+  const cameras = countOrNo(raw[QKEY.cameras], QKEY.cameras, LIMITS.cameras);
 
   const otherDescription =
     isBlank(raw[QKEY.otherDevices]) || isNo(raw[QKEY.otherDevices])
       ? ''
       : String(raw[QKEY.otherDevices]).trim();
+
+  atMost(otherDescription.length, LIMITS.text, QKEY.otherDevices);
 
   const otherDevices = {
     hasOtherDevices: otherDescription.length > 0,
@@ -185,6 +211,9 @@ function normalize(rawAnswers, ctx) {
   if (!apps.every((app) => typeof app === 'string')) {
     fail(QKEY.apps, 'Every selected application must be a string.');
   }
+
+  atMost(apps.length, LIMITS.apps, QKEY.apps);
+  apps.forEach((app) => atMost(app.length, LIMITS.text, QKEY.apps));
 
   const selectedNone = apps.some(
     (app) => normalizedText(app) === normalizedText(APP_NONE),
@@ -229,6 +258,11 @@ function normalize(rawAnswers, ctx) {
     );
   }
 
+  // Only an entered area is capped; the room-count estimate above is not a request value.
+  if (!isBlank(raw[QKEY.floorArea])) {
+    atMost(Number(raw[QKEY.floorArea]), LIMITS.floorArea, QKEY.floorArea);
+  }
+
   const floorArea = Array.from({ length: floors }, () => areaPerFloor);
 
   // "Not sure" is conservatively treated as sensitive data being present.
@@ -256,6 +290,7 @@ function normalize(rawAnswers, ctx) {
     if (!Number.isFinite(internetMbps) || internetMbps <= 0) {
       fail(QKEY.internetMbps, 'Must be a positive number or blank.');
     }
+    atMost(internetMbps, LIMITS.internetMbps, QKEY.internetMbps);
   } else if (params.Q10_FALLBACK_BANDS === null) {
     addFlag(
       ctx,
@@ -276,6 +311,7 @@ function normalize(rawAnswers, ctx) {
       'Large-room details not provided; assumed no large rooms',
     );
   } else if (Array.isArray(raw[QKEY.largeRooms])) {
+    atMost(raw[QKEY.largeRooms].length, floors * roomsPerFloor, QKEY.largeRooms);
     largeRooms = raw[QKEY.largeRooms].map((room, index) => {
       if (!room || typeof room !== 'object' || Array.isArray(room)) {
         fail(QKEY.largeRooms, `Large room ${index + 1} must be an object.`);
@@ -291,6 +327,7 @@ function normalize(rawAnswers, ctx) {
       if (!Number.isFinite(occupancy) || occupancy <= 0) {
         fail(QKEY.largeRooms, `Large room ${index + 1} must have a positive occupancy.`);
       }
+      atMost(occupancy, LIMITS.largeRoomOccupancy, QKEY.largeRooms);
 
       return { floor, occupancy };
     });
@@ -564,8 +601,8 @@ const hasLargeRooms = requireYesNo(raw, QKEY.hasLargeRooms);
     floorArea,
     roomsPerFloor,
     largeRooms,
-    wiredPcs: countOrNo(raw[QKEY.wiredPcs], QKEY.wiredPcs),
-    wifiDevices: countOrNo(raw[QKEY.wifiDevices], QKEY.wifiDevices),
+    wiredPcs: countOrNo(raw[QKEY.wiredPcs], QKEY.wiredPcs, LIMITS.wiredPcs),
+    wifiDevices: countOrNo(raw[QKEY.wifiDevices], QKEY.wifiDevices, LIMITS.wifiDevices),
     voipPhones,
     cameras,
     otherDevices,
@@ -576,6 +613,8 @@ const hasLargeRooms = requireYesNo(raw, QKEY.hasLargeRooms);
     downtime,
     guestWifi: isYes(raw[QKEY.guestWifi]),
     sensitiveData,
+    // NWP-ENGINE-019 AC19: kept only so the regulation note can say "may apply".
+    ...(isNotSure(raw[QKEY.sensitiveData]) ? { sensitiveDataUnsure: true } : {}),
     apps: appList,
     housing,
     monthlyBudgetBand,

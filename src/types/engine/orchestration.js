@@ -13,7 +13,7 @@ const {
   validateBom,
 } = require('./contracts');
 const { createCtx, addLedger, addFlag } = require('./ctx');
-const { assembleEngineResult } = require('./steps/assemble');
+const { assemblePlan, combineAssembledPlans } = require('./steps/assemble');
 const { noCurrentModelUnmet } = require('./lifecycle');
 
 const { selectGateway } = require('./devices/gateway');
@@ -22,6 +22,7 @@ const { computePoeBudget } = require('./devices/poe');
 const { selectSwitches } = require('./devices/switches');
 const { selectDefaultVendors } = require('./default-vendor.js');
 const controllerStep = require('./devices/controller');
+const PARAMS = require('./params');
 
 const {
   computeRequiredRackUnits,
@@ -190,6 +191,223 @@ function assertSelectedVendor(selection, vendor, category) {
   throw error;
 }
 
+const SUNSETTING_FLAG_CODE = 'SKU_SUNSETTING';
+
+function flagSunsettingSelections(ctx, selections) {
+  const noticed = new Set();
+  for (const { sku } of selections) {
+    if (sku.status !== 'SUNSETTING' || noticed.has(sku.sku)) continue;
+    noticed.add(sku.sku);
+
+    // The controller selector raises its own notice; this one replaces it so the SKU is announced once.
+    const duplicate = ctx.flags.findIndex(
+      (flag) => flag.code === controllerStep.FLAG_CODES.SUNSETTING && flag.message.includes(sku.sku),
+    );
+    if (duplicate !== -1) ctx.flags.splice(duplicate, 1);
+
+    addFlag(
+      ctx,
+      SUNSETTING_FLAG_CODE,
+      `${sku.sku} is sunsetting; confirm availability with the vendor or distributor before purchase.`,
+    );
+  }
+}
+
+// NWP-ENGINE-019 AC17: the gateway connects to the core switch, or on one floor to each switch. This only
+// warns, because the recorded LAN port counts are not reliable enough to change the selection.
+function flagGatewayLanPorts(ctx, gateway, planItems) {
+  const switches = planItems.filter((item) => item.category === 'switch');
+  if (switches.length === 0) return;
+
+  const core = switches.find((item) => !Number.isInteger(item.floor));
+  const needed = core ? core.qty : switches.reduce((total, item) => total + item.qty, 0);
+  const recorded = gateway.copper_ports;
+
+  if (!Number.isInteger(recorded) || recorded <= 0) {
+    addFlag(
+      ctx,
+      'GATEWAY_LAN_PORTS_UNCONFIRMED',
+      `The LAN port count of ${gateway.sku} is not confirmed in the catalog; confirm it can connect ${needed} switch link(s) before purchase.`,
+    );
+  } else if (recorded < needed) {
+    addFlag(
+      ctx,
+      'GATEWAY_LAN_PORTS_INSUFFICIENT',
+      `${gateway.sku} records ${recorded} LAN port(s), but this plan needs ${needed} switch link(s) to it; confirm the connection design before purchase.`,
+    );
+  }
+}
+
+// NWP-ENGINE-019 AC6/AC10: the gateway, core switch, controller and anything else without a floor of its own
+// sit in the Floor 1 closet; an access switch sits in the closet of the floor it was sized for.
+function chooseClosetEnclosures({ requirements, devices, ctx, catalog, vendor, plan, input }) {
+  const floorCount = Number.isInteger(input.floors) && input.floors > 1 ? input.floors : 1;
+  const closetDevices = Array.from({ length: floorCount }, () => []);
+  for (const device of devices) {
+    const floor = Number.isInteger(device.floor) && device.floor >= 1 && device.floor <= floorCount
+      ? device.floor
+      : 1;
+    closetDevices[floor - 1].push(device);
+  }
+
+  if (floorCount === 1) {
+    const { requiredU } = computeRequiredRackUnits(devices, ctx);
+    const result = chooseEnclosure({
+      requirements, devices, ctx, catalog, vendor, plan, housing: input.housing, requiredU,
+    });
+    return {
+      results: [{ floor: 1, result }],
+      selection: result,
+      unmet: result.ok ? null : result.unmet,
+    };
+  }
+
+  // Rack-unit notices are about a device model, so they are raised once for the whole plan.
+  computeRequiredRackUnits(devices, ctx);
+
+  const results = closetDevices.map((items, index) => {
+    const floor = index + 1;
+    const closet = createCtx();
+    const { requiredU } = computeRequiredRackUnits(items, createCtx());
+    const result = chooseEnclosure({
+      requirements, devices: items, ctx: closet, catalog, vendor, plan, housing: input.housing, requiredU,
+    });
+
+    ctx.flags.push(...closet.flags.filter(
+      (flag) => !ctx.flags.some((seen) => seen.code === flag.code && seen.message === flag.message),
+    ));
+    ctx.ledger.push(...closet.ledger.map(
+      (entry) => ({ ...entry, reason: `Floor ${floor} closet: ${entry.reason}` }),
+    ));
+
+    return { floor, requiredU, result };
+  });
+
+  const failed = results.filter(({ result }) => !result.ok);
+  const unmet = failed.length === 0
+    ? null
+    : {
+        category: 'enclosure',
+        vendor,
+        reason: failed.map(({ floor, result }) => `Floor ${floor} closet: ${result.unmet.reason}`).join(' '),
+      };
+
+  // The top-level fields keep the single-enclosure shape: they describe the first closet that failed, else the
+  // first closet that needs an enclosure. Every closet is listed under `closets`.
+  const primary = (failed[0] ?? results.find(({ result }) => result.qty > 0) ?? results[0]).result;
+
+  return {
+    results,
+    selection: {
+      ...primary,
+      ...(unmet ? { unmet } : {}),
+      closets: results.map(({ floor, requiredU, result }) => ({ floor, requiredU, ...result })),
+    },
+    unmet,
+  };
+}
+
+// NWP-ENGINE-019 AC2: the full catalog rows behind the Cost-Efficient plan's picks. This has to run before
+// toPublicPlan, which strips switch rows down to SKU strings.
+function collectCePicks(plan, vendorName, catalog) {
+  const rowFor = (category) => {
+    const item = plan.items.find((candidate) => candidate.category === category);
+    if (!item) return undefined;
+    return catalog.find(
+      (row) =>
+        row.vendor === vendorName &&
+        row.sku === item.sku &&
+        (row.category === category || (category === 'access_point' && row.category === 'ap')),
+    );
+  };
+
+  return {
+    gateway: rowFor('gateway'),
+    accessPoint: rowFor('access_point'),
+    switches: plan.switchSelection?.ok === true
+      ? {
+          accessSwitches: plan.switchSelection.accessSwitches,
+          coreSwitch: plan.switchSelection.coreSwitch ?? null,
+        }
+      : undefined,
+  };
+}
+
+// A Wi-Fi standard counts as met only if the switches can also serve its access points. When they cannot,
+// this retries with lower PoE classes of the same standard first, then with each lower standard. Each attempt
+// records on its own context, and only the attempt that is used is kept. If none works, the first one stands.
+function selectWirelessAndSwitches({ vendor, planType, planRequirements, input, catalog, ctx, steps, cePicks }) {
+  const attempt = (overrides) => {
+    const scratch = createCtx();
+    const apResult = steps.selectAccessPoints({
+      catalog,
+      vendor: vendor.name,
+      requirements: planRequirements,
+      plan: planType,
+      cePick: cePicks.accessPoint,
+      ctx: scratch,
+      input,
+      ...overrides,
+    });
+    const outcome = { scratch, apResult, requirements: planRequirements, poeBudget: null, switchResult: null };
+
+    require('./contracts').validateSelectionResult(apResult);
+    if (!apResult.ok) return outcome;
+
+    // NWP-ENGINE-019 AC3: PoE, switching, topology and the output all use the sizing the AP selection
+    // actually used, which differs from the shared requirement after a Wi-Fi fallback.
+    const wireless = apResult.wireless ?? planRequirements.wireless;
+    if (Array.isArray(wireless?.[planType]?.perFloor)) {
+      outcome.requirements = { ...planRequirements, wireless };
+    }
+
+    if (typeof steps.computePoeBudget !== 'function') return outcome;
+    outcome.poeBudget = steps.computePoeBudget({
+      requirements: outcome.requirements,
+      apSelection: apResult,
+      plan: planType,
+      ctx: scratch,
+    });
+
+    if (typeof steps.selectSwitches !== 'function' || outcome.poeBudget === null) return outcome;
+    outcome.switchResult = steps.selectSwitches({
+      catalog,
+      vendor: vendor.name,
+      requirements: outcome.requirements,
+      poeBudget: outcome.poeBudget,
+      apSelection: apResult,
+      plan: planType,
+      cePick: cePicks.switches,
+      ctx: scratch,
+    });
+    return outcome;
+  };
+
+  const first = attempt({});
+  let chosen = first;
+
+  if (first.apResult.ok && first.switchResult?.ok === false) {
+    const chain = PARAMS.WIFI_FALLBACK_CHAIN;
+    const from = chain.indexOf(first.requirements.wireless?.standard);
+    const retries = (from === -1 ? [] : chain.slice(from)).flatMap((startStandard, index) =>
+      [undefined, ['af', 'at'], ['af']]
+        .filter((allowedPoeStandards) => index > 0 || allowedPoeStandards !== undefined)
+        .map((allowedPoeStandards) => ({ startStandard, allowedPoeStandards })));
+
+    for (const retry of retries) {
+      const next = attempt(retry);
+      if (next.apResult.ok && next.switchResult?.ok === true) {
+        chosen = next;
+        break;
+      }
+    }
+  }
+
+  for (const key of ['ledger', 'flags', 'unmet']) ctx[key].push(...chosen.scratch[key]);
+  if (chosen.switchResult?.ok === true) chosen.switchResult.flags = ctx.flags;
+  return chosen;
+}
+
 function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
   const selectorPlan = planType === 'CE'
     ? 'cost_efficient'
@@ -228,15 +446,18 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
     ledger: ctx.ledger,
   };
 
-  const planRequirements = getPlanRequirements(reqs, planType);
+  let planRequirements = getPlanRequirements(reqs, planType);
   const selectedDeviceItems = [];
+  // NWP-ENGINE-019 AC2: for HP, the Cost-Efficient SKU already chosen in each category ({gateway,
+  // accessPoint, switches}). A category CE could not fill stays undefined, so HP uses its own fallback.
+  const cePicks = planType === 'HP' ? steps.cePicks ?? {} : {};
 
     const gatewayResult = steps.selectGateway({
     catalog,
     vendor: vendor.name,
     requirements: planRequirements,
     plan: selectorPlan,
-    cePick: steps.cePick,
+    cePick: cePicks.gateway,
     ctx,
   });
 
@@ -254,6 +475,16 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
     sku: gatewayResult.sku,
     qty: gatewayResult.qty,
   });
+    // NWP-ENGINE-019 AC13: a gateway shown without the required VPN leaves the plan incomplete.
+    if (gatewayResult.vpnUnmet) {
+      ctx.unmet.push({ ...gatewayResult.vpnUnmet });
+      plan.complete = false;
+    }
+    // The same applies to a gateway shown without the required IDS/IPS.
+    if (gatewayResult.securityUnmet) {
+      ctx.unmet.push({ ...gatewayResult.securityUnmet });
+      plan.complete = false;
+    }
   } else {
     recordUnmetIfMissing(ctx, gatewayResult.unmet, vendor.name, catalog);
     plan.complete = false;
@@ -263,21 +494,28 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
 
   // AP selection is optional until the caller supplies the selector.
   // This preserves existing gateway-only orchestration tests.
-  if (typeof steps.selectAccessPoints === 'function') {
-    apResult = steps.selectAccessPoints({
-      catalog,
-      vendor: vendor.name,
-      requirements: planRequirements,
-      plan: planType,
-      cePick: steps.cePick,
-      ctx,
-      input,
-    });
+  let wirelessOutcome = null;
 
-    validateSelectionResult(apResult);
+  if (typeof steps.selectAccessPoints === 'function') {
+    wirelessOutcome = selectWirelessAndSwitches({
+      vendor, planType, planRequirements, input, catalog, ctx, steps, cePicks,
+    });
+    apResult = wirelessOutcome.apResult;
     assertSelectedVendor(apResult, vendor, 'access_point');
 
     if (apResult.ok) {
+      planRequirements = wirelessOutcome.requirements;
+      const wireless = planRequirements.wireless;
+      const sizing = wireless?.[planType];
+      if (sizing && Array.isArray(sizing.perFloor)) {
+        plan.wireless = {
+          standard: wireless.standard,
+          requestedStandard: reqs.wireless?.standard ?? wireless.standard,
+          total: sizing.total,
+          perFloor: [...sizing.perFloor],
+        };
+      }
+
       plan.items.push({
         category: 'access_point',
         sku: apResult.sku.sku,
@@ -293,42 +531,19 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
     }
   }
 
-    // PoE budgeting requires a successful AP selection.
+  // PoE budgeting requires a successful AP selection.
   // If AP selection failed, preserve the incomplete plan and continue orchestration.
-  let poeBudget = null;
-
-  if (
-    typeof steps.computePoeBudget === 'function' &&
-    apResult?.ok === true
-  ) {
-    poeBudget = steps.computePoeBudget({
-      requirements: planRequirements,
-      apSelection: apResult,
-      plan: planType,
-      ctx,
-    });
-
-    plan.poeBudget = poeBudget;
-  }
+  const poeBudget = wirelessOutcome?.poeBudget ?? null;
+  if (poeBudget !== null) plan.poeBudget = poeBudget;
 
   // Switch selection requires both a successful AP selection and a PoE budget.
   // The switch selector has a different result contract from gateway/AP selectors.
+  const switchResult = wirelessOutcome?.switchResult ?? null;
   if (
     typeof steps.selectSwitches === 'function' &&
     apResult?.ok === true &&
     poeBudget !== null
   ) {
-    const switchResult = steps.selectSwitches({
-      catalog,
-      vendor: vendor.name,
-      requirements: planRequirements,
-      poeBudget,
-      apSelection: apResult,
-      plan: planType,
-      cePick: steps.cePick,
-      ctx,
-    });
-
     if (!switchResult || typeof switchResult.ok !== 'boolean') {
       throw new TypeError(
         'Switch selector must return an object with an ok boolean flag.',
@@ -408,6 +623,7 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
         selectedDeviceItems.push({
   sku: accessSwitch.sku,
   qty: accessSwitch.qty,
+  floor: accessSwitch.floor,
 });
       });
 
@@ -428,12 +644,18 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
     }
   }
 
+  if (gatewayResult.ok) {
+    flagGatewayLanPorts(ctx, gatewayResult.sku, plan.items);
+  }
+
     // NWP-ENGINE-015 AC7: controller step. Selection logic lives in NWP-ENGINE-018.
+    // NWP-ENGINE-018: the managed-device counts come from plan.items (gateway, APs and switches are already in it),
+    // and are needed by both the integrated-controller capacity check and the standalone selection.
   if (vendor.needController && gatewayResult.ok) {
     const controller = steps.controller || controllerStep;
+    const counts = controller.countManagedDevices(plan.items);
 
-    if (!controller.integratedControllerCheck(gatewayResult.sku, ctx)) {
-      const counts = controller.countManagedDevices(plan.items);
+    if (!controller.integratedControllerCheck(gatewayResult.sku, ctx, counts)) {
       const controllerResult = controller.selectController(
         vendor.name, planType, counts, catalog, ctx,
       );
@@ -475,36 +697,46 @@ const resolvedItems = selectedDeviceItems;
     planRequirements,
     selectedSwitchSpecs,
     ctx,
+    plan.switchSelection?.ok === true ? plan.switchSelection : undefined,
   );
-  const { requiredU } = computeRequiredRackUnits(resolvedItems, ctx);
-
-  const enclosureResult = chooseEnclosure({
+  // NWP-ENGINE-019 AC10: each floor has its own closet or small wall cabinet.
+  const closets = chooseClosetEnclosures({
     requirements: planRequirements,
     devices: resolvedItems,
     ctx,
     catalog,
     vendor: vendor.name,
     plan: planType,
-    housing: input.housing,
-    requiredU,
+    input,
   });
 
     // Preserve the enclosure selector result for both success and failure.
-  plan.enclosureSelection = enclosureResult;
-  assertSelectedVendor(enclosureResult, vendor, 'enclosure');
+  plan.enclosureSelection = closets.selection;
 
-  if (enclosureResult.ok) {
-    if (enclosureResult.qty > 0) {
+  for (const { floor, result } of closets.results) {
+    assertSelectedVendor(result, vendor, 'enclosure');
+    if (result.ok && result.qty > 0) {
       plan.items.push({
         category: 'enclosure',
-        sku: enclosureResult.sku.sku,
-        qty: enclosureResult.qty,
+        sku: result.sku.sku,
+        qty: result.qty,
+        ...(closets.results.length > 1 ? { floor } : {}),
       });
     }
-  } else {
-    recordUnmetIfMissing(ctx, enclosureResult.unmet, vendor.name, catalog);
+  }
+
+  if (closets.unmet) {
+    recordUnmetIfMissing(ctx, closets.unmet, vendor.name, catalog);
     plan.complete = false;
   }
+
+  // NWP-ENGINE-019 AC4: one confirm-availability notice for each selected Sunsetting SKU.
+  flagSunsettingSelections(ctx, [
+    ...selectedDeviceItems,
+    ...closets.results
+      .filter(({ result }) => result.ok && result.qty > 0)
+      .map(({ result }) => ({ sku: result.sku })),
+  ]);
 
   // Power protection is advisory; it does not select equipment or affect the BOM.
   plan.powerProtection = buildPowerProtection(
@@ -578,72 +810,54 @@ const resolvedItems = selectedDeviceItems;
   return plan;
 }
 
+// Replace for step functions.
+function toPublicPlan(plan) {
+  const next = { ...plan };
+  if (plan.switchSelection !== undefined) next.switchSelection = toPublicSelection(plan.switchSelection);
+  if (plan.enclosureSelection !== undefined) next.enclosureSelection = toPublicSelection(plan.enclosureSelection);
+  return next;
+}
 
-function runEngine(input, reqs, catalog, vendors, steps = DEFAULT_STEPS, sharedCtx = createCtx()) {
-  validateEngineInputs(input, reqs, catalog, vendors);
-
-  if (!sharedCtx || !Array.isArray(sharedCtx.ledger)
-      || !Array.isArray(sharedCtx.flags) || !Array.isArray(sharedCtx.unmet)) {
-    throw new TypeError('runEngine requires a sharedCtx from createCtx()');
-  }
-
-  const plans = [];
-
-  vendors.forEach((vendor) => {
-    PLAN_TYPES.forEach(({ planType }) => {
-      const ctx = createCtx();
-
-      plans.push(
-        buildPlan(
-          vendor,
-          planType,
-          reqs,
-          input,
-          catalog,
-          ctx,
-          steps,
-        ),
-      );
-    });
+// Per-vendor stage: CE then HP, reduced to public form and assembled.
+function buildVendorPlansAssembled({ vendor, input, requirements, catalog, sharedLedger, steps = DEFAULT_STEPS }) {
+  let cePicks;
+  // PLAN_TYPES lists CE first: HP steps up from what CE picked.
+  return PLAN_TYPES.map(({ planType }) => {
+    const planSteps = planType === 'HP' ? { ...steps, cePicks } : steps;
+    const plan = buildPlan(vendor, planType, requirements, input, catalog, createCtx(), planSteps);
+    if (planType === 'CE') cePicks = collectCePicks(plan, vendor.name, catalog);
+    return assemblePlan(toPublicPlan(plan), { reqs: requirements, input, catalog, sharedLedger });
   });
+}
 
-  // ENGINE-017 selects CE and HP defaults independently.
+// Final stage: default vendors and the merge. Needs every vendor's plans, but no catalog.
+function finishEngineResult({ input, requirements, vendors, plans, sharedCtx }) {
   const selectionCtx = createCtx();
-  const defaultVendor = selectDefaultVendors(
-    plans,
-    input,
-    vendors,
-    selectionCtx,
-  );
-
-  // NWP-ENGINE-016: topology, configuration plan, limitations, and the merged ledger and flags.
-  // Shared (requirements-phase) entries come first, then each plan's own entries (assembleEngineResult), then the
-  // default-vendor selection entries, as before. Selector results stay on the plan with SKU objects reduced to SKU
-  // strings, so the result holds no catalog rows. The handler stamps generatedAt with finalizeEngineResult.
-  const publicPlans = plans.map((plan) => {
-    const next = { ...plan };
-    if (plan.switchSelection !== undefined) next.switchSelection = toPublicSelection(plan.switchSelection);
-    if (plan.enclosureSelection !== undefined) next.enclosureSelection = toPublicSelection(plan.enclosureSelection);
-    return next;
-  });
-
-  const assembled = assembleEngineResult({
-    requirements: reqs,
+  const defaultVendor = selectDefaultVendors(plans, input, vendors, selectionCtx);
+  const combined = combineAssembledPlans({
+    requirements,
     sharedCtx: { ledger: sharedCtx.ledger, flags: sharedCtx.flags, unmet: [] },
-    plans: publicPlans,
+    plans,
     defaultVendor,
-    input,
-    catalog,
   });
-
   return {
-    ...assembled,
-    ledger: appendUnique(assembled.ledger, selectionCtx.ledger),
-    flags: appendUnique(assembled.flags, selectionCtx.flags),
+    ...combined,
+    ledger: appendUnique(combined.ledger, selectionCtx.ledger),
+    flags: appendUnique(combined.flags, selectionCtx.flags),
     unmet: [...sharedCtx.unmet, ...plans.flatMap((plan) => plan.unmet || [])],
   };
 }
 
+function runEngine(input, reqs, catalog, vendors, steps = DEFAULT_STEPS, sharedCtx = createCtx()) {
+  validateEngineInputs(input, reqs, catalog, vendors);
+  if (!sharedCtx || !Array.isArray(sharedCtx.ledger)
+      || !Array.isArray(sharedCtx.flags) || !Array.isArray(sharedCtx.unmet)) {
+    throw new TypeError('runEngine requires a sharedCtx from createCtx()');
+  }
+  const plans = vendors.flatMap((vendor) =>
+    buildVendorPlansAssembled({ vendor, input, requirements: reqs, catalog, sharedLedger: sharedCtx.ledger, steps }));
+  return finishEngineResult({ input, requirements: reqs, vendors, plans, sharedCtx });
+}
 
 module.exports = {
   runEngine,
@@ -652,4 +866,6 @@ module.exports = {
   createEmptyPlan,
   buildPlan,
   getPlanRequirements,
+  buildVendorPlansAssembled,
+  finishEngineResult
 };

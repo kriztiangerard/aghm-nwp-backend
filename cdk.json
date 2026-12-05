@@ -17,6 +17,12 @@
     ]
   },
   "context": {
+    "allowedOrigins": [
+      "https://aghmplannet.com",
+      "https://dev.aghmplannet.com"
+    ],
+    "fckNatInstanceId": "i-0ec096bba0361beeb",
+    "priceDatabaseSecretName": "aghm-nwp/database",
     "@aws-cdk-containers/ecs-service-extensions:enableDefaultLogDriver": true,
     "@aws-cdk/aws-apigateway:authorizerChangeDeploymentLogicalId": true,
     "@aws-cdk/aws-apigateway:disableCloudWatchRole": true,

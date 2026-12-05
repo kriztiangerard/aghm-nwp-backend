@@ -3,13 +3,15 @@
 import pg from 'pg';
 // esbuild can import the .sql file directly as a raw string
 import migrationSql from '../migrations/001_initial_schema.sql';
+// Bundle with --loader:.pem=text so the RDS certificate can be verified.
+import rdsCa from '../global-bundle.pem';
 
 const { Client } = pg;
 
 export const handler = async () => {
   const client = new Client({
     connectionString: process.env.DATABASE_URL,
-    ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
+    ssl: process.env.DB_SSL === 'true' ? { ca: rdsCa, rejectUnauthorized: true } : false,
   });
 
   try {
