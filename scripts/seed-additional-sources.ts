@@ -84,10 +84,10 @@ async function main(): Promise<void> {
         continue;
       }
 
-      if (source.status === "conditional") {
+      if (source.status !== "verified") {
         summary.push({
           ...base,
-          result: "SKIPPED - CONDITIONAL",
+          result: "SKIPPED - " + source.status.toUpperCase(),
         });
         continue;
       }
@@ -143,10 +143,19 @@ async function main(): Promise<void> {
       "Already exists:",
       summary.filter(r => r.result === "ALREADY EXISTS").length
     );
-    console.log(
-      "Conditional:",
-      summary.filter(r => r.result === "SKIPPED - CONDITIONAL").length
-    );
+    for (const status of [
+      "HOLD",
+      "CONDITIONAL",
+      "BACKUP",
+      "PENDING_VERIFICATION"
+    ]) {
+      console.log(
+        "Skipped " + status.toLowerCase() + ":",
+        summary.filter(
+          r => r.result === "SKIPPED - " + status
+        ).length
+      );
+    }
     console.log(
       "Would insert:",
       summary.filter(r => r.result === "WOULD INSERT INACTIVE").length
