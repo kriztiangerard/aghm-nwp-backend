@@ -480,6 +480,11 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
       ctx.unmet.push({ ...gatewayResult.vpnUnmet });
       plan.complete = false;
     }
+    // The same applies to a gateway shown without the required IDS/IPS.
+    if (gatewayResult.securityUnmet) {
+      ctx.unmet.push({ ...gatewayResult.securityUnmet });
+      plan.complete = false;
+    }
   } else {
     recordUnmetIfMissing(ctx, gatewayResult.unmet, vendor.name, catalog);
     plan.complete = false;

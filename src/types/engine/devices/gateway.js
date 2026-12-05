@@ -229,7 +229,7 @@ function keepRecords(ctx, pass) {
   }
 }
 
-function selectGateway(args) {
+function selectWithVpn(args) {
   const { vendor, requirements, plan, ctx } = args;
 
   if (plan !== 'cost_efficient' && plan !== 'high_performance') {
@@ -277,6 +277,76 @@ function selectGateway(args) {
       reason:
         `Site-to-site VPN (${vpnTunnelsNeeded} tunnel(s)) is not met: no purchasable ${vendor} gateway with enough VPN support ` +
         `meets the other requirements. ${fallback.sku.sku} is shown without it`,
+    },
+  };
+}
+
+const SECURITY_FALLBACK_CODE = 'GATEWAY_SECURITY_TIER_FALLBACK';
+
+// Advanced security needs a published IDS/IPS throughput. A vendor without one still gets a gateway, chosen on
+// routing throughput, with the security requirement recorded as unmet. It is never presented as met.
+function selectGateway(args) {
+  const { vendor, requirements, ctx } = args;
+
+  if (requirements.securityTier !== 'advanced') {
+    return selectWithVpn(args);
+  }
+
+  let attempt = createCtx();
+  let result = selectWithVpn({ ...args, ctx: attempt });
+
+  if (!result.ok && requirements.throughputMetric === 'idps_throughput') {
+    const routing = createCtx();
+    const fallback = selectWithVpn({
+      ...args,
+      ctx: routing,
+      requirements: { ...requirements, securityTier: 'standard', throughputMetric: 'routing_throughput' },
+    });
+
+    if (fallback.ok) {
+      attempt = routing;
+      result = fallback;
+    } else {
+      // Nothing was selected, so no notice may say that a lower tier was used.
+      attempt.flags = attempt.flags.filter((flag) => flag.code !== SECURITY_FALLBACK_CODE);
+      attempt.ledger = attempt.ledger.filter((entry) => entry.field !== 'securityTier');
+    }
+  }
+
+  keepRecords(ctx, attempt);
+
+  if (!result.ok) {
+    return result;
+  }
+
+  const needed = requirements.requiredMbps;
+  const idps = result.sku.idps_throughput_mbps;
+  if (Number.isFinite(idps) && idps > 0 && (!Number.isFinite(needed) || idps >= needed)) {
+    return result;
+  }
+
+  if (!ctx.flags?.some((flag) => flag.code === SECURITY_FALLBACK_CODE)) {
+    addFlag(
+      ctx,
+      SECURITY_FALLBACK_CODE,
+      `No qualifying advanced-security ${vendor} gateway is available; ${result.sku.sku} was chosen without confirmed IDS/IPS throughput`
+    );
+    addLedger(
+      ctx,
+      'securityTier',
+      'base',
+      'No purchasable gateway has confirmed IDS/IPS throughput that meets the requirement; the gateway was chosen without it.'
+    );
+  }
+
+  return {
+    ...result,
+    securityUnmet: {
+      category: 'gateway',
+      vendor,
+      reason:
+        `Advanced security is not met: no purchasable ${vendor} gateway has confirmed IDS/IPS throughput` +
+        `${Number.isFinite(needed) ? ` of at least ${needed} Mbps` : ''}. ${result.sku.sku} is shown without it`,
     },
   };
 }

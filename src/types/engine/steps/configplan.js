@@ -75,7 +75,12 @@ function buildConfigurationPlan(plan, reqs) {
         advanced ? 'Sensitive or regulated data handled' : 'No sensitive data reported'
       ),
     ];
-    if (reqs.throughputMetric === 'idps_throughput' || reqs.throughputMetric === 'routing_throughput') {
+    // The gateway may have been chosen without IDS/IPS; the plan must not read as if it was checked.
+    const idpsNotConfirmed = advanced &&
+      (plan.flags ?? []).some((flag) => flag.code === 'GATEWAY_SECURITY_TIER_FALLBACK');
+    if (idpsNotConfirmed) {
+      rows.push(row('Gateway throughput basis', 'IDS/IPS not confirmed', 'Confirm security needs before purchase'));
+    } else if (reqs.throughputMetric === 'idps_throughput' || reqs.throughputMetric === 'routing_throughput') {
       rows.push(
         row(
           'Gateway throughput basis',
