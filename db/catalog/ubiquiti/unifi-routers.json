@@ -51,7 +51,11 @@
       "sfp_form_factor": "SFP+"
     },
     "capabilities": [
-      "router"
-    ]
+      "router",
+      "firewall"
+    ],
+    "firewall_specs": {
+      "idps_throughput_mbps": 3500
+    }
   }
 ]
