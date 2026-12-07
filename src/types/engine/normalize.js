@@ -275,7 +275,7 @@ function normalize(rawAnswers, ctx) {
       ctx,
       'sensitiveData',
       true,
-      'Sensitive data answered "Not sure"; treated as Yes',
+      'Sensitive data answered "Not sure"; treated as Yes for the Restricted VLAN, but IDS/IPS is not required',
     );
   } else {
     sensitiveData = isYes(raw[QKEY.sensitiveData]);

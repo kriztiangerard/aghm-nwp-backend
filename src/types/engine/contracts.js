@@ -2,7 +2,7 @@
 // NWP-ENGINE-001 — hand-off shapes between steps. Frozen at the end of Day 1.
 // A change needs a pull request approved by the producer and consumer owners; bump CONTRACT_VERSION if incompatible.
 // Additive, no bump (NWP-ENGINE-019): Plan gains optional wireless; optics gains optional moduleTypes;
-// NormalizedInput gains optional sensitiveDataUnsure.
+// NormalizedInput gains optional sensitiveDataUnsure. Requirements gain optional idpsRequired.
 const CONTRACT_VERSION = 3; // 3: CatalogSku gains required name, optional price provenance (price_source, is_stale, price_updated_at), enclosure form_factor, the controller category and managed-device limits, sfp_form_factor and capabilities. Requirements types backbone ('fiber'|'copper') and adds horizontalCablingOptions. Adds the VendorDescriptor, Bom, BomLine, Plan and EngineResult shapes with validators. Additive, no bump: CatalogSku gains optional poe_standard. 2: Corrections to the requirements and selection result shapes, plus new fields in normalized input. CatalogSku now lists the Appendix A fields and validateCatalogSku was added.
 
 /**
@@ -33,7 +33,7 @@ const CONTRACT_VERSION = 3; // 3: CatalogSku gains required name, optional price
 
 /**
  * @typedef {Object} Requirements      // output of NWP-ENGINE-003/004/005, one slice each
- * // 003: g, securityTier, vlans, qos, redundancy, backupAdvice, vpnTunnelsNeeded {CE,HP}, requiredMbps, throughputMetric
+ * // 003: g, securityTier, idpsRequired, vlans, qos, redundancy, backupAdvice, vpnTunnelsNeeded {CE,HP}, requiredMbps, throughputMetric
  * // 004: wireless { standard, ceiling, CE:{total, perFloor[]}, HP:{total, perFloor[]} }
  * // 005: backbone, horizontalCablingOptions, edgePorts, poeEdgePorts, otherPoeLoadW, upsRecommendation, upsRecommendationLevel, flags
  * @property {'fiber'|'copper'} [backbone]                 // 005; NWP-ENGINE-012 throws on any other value
@@ -174,6 +174,7 @@ const VALID_THROUGHPUT_METRICS = new Set([
 const REQUIREMENT_FIELDS = new Set([
     'g',
     'securityTier',
+    'idpsRequired',
     'vlans',
     'qos',
     'redundancy',
@@ -337,6 +338,9 @@ function validateRequirements(reqs) {
     }
     if (reqs.securityTier !== undefined && typeof reqs.securityTier !== 'string') {
         throw new ValidationError('securityTier', 'Must be a string when present.');
+    }
+    if (reqs.idpsRequired !== undefined && typeof reqs.idpsRequired !== 'boolean') {
+        throw new ValidationError('idpsRequired', 'Must be a boolean when present.');
     }
     if (reqs.vlans !== undefined && !Array.isArray(reqs.vlans)) {
         throw new ValidationError('vlans', 'Must be an array when present.');

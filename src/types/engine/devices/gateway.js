@@ -282,9 +282,12 @@ function selectWithVpn(args) {
 }
 
 const SECURITY_FALLBACK_CODE = 'GATEWAY_SECURITY_TIER_FALLBACK';
+const IDPS_RECOMMENDED_CODE = 'GATEWAY_IDPS_RECOMMENDED';
 
-// Advanced security needs a published IDS/IPS throughput. A vendor without one still gets a gateway, chosen on
-// routing throughput, with the security requirement recorded as unmet. It is never presented as met.
+// Advanced security prefers a gateway with a published IDS/IPS throughput. A vendor without one still gets a
+// gateway, chosen on routing throughput, and it is never presented as having IDS/IPS:
+// - IDS/IPS required (requirements.idpsRequired, POS ticked): recorded as unmet; the plan is incomplete.
+// - IDS/IPS recommended (sensitive data without POS): a GATEWAY_IDPS_RECOMMENDED notice; the plan stays complete.
 function selectGateway(args) {
   const { vendor, requirements, ctx } = args;
 
@@ -313,17 +316,40 @@ function selectGateway(args) {
     }
   }
 
-  keepRecords(ctx, attempt);
-
-  if (!result.ok) {
-    return result;
-  }
-
   const needed = requirements.requiredMbps;
-  const idps = result.sku.idps_throughput_mbps;
-  if (Number.isFinite(idps) && idps > 0 && (!Number.isFinite(needed) || idps >= needed)) {
+  const idps = result.ok ? result.sku.idps_throughput_mbps : undefined;
+  const idpsConfirmed =
+    result.ok && Number.isFinite(idps) && idps > 0 && (!Number.isFinite(needed) || idps >= needed);
+
+  if (!result.ok || idpsConfirmed) {
+    keepRecords(ctx, attempt);
     return result;
   }
+
+  if (requirements.idpsRequired !== true) {
+    // Recommended only: one notice that says so, instead of the "not met" fallback notice.
+    attempt.flags = attempt.flags.filter((flag) => flag.code !== SECURITY_FALLBACK_CODE);
+    keepRecords(ctx, attempt);
+    addFlag(
+      ctx,
+      IDPS_RECOMMENDED_CODE,
+      `No ${vendor} gateway with confirmed IDS/IPS throughput` +
+        `${Number.isFinite(needed) ? ` of at least ${needed} Mbps` : ''} meets the other requirements; ` +
+        `${result.sku.sku} is shown without it. IDS/IPS is recommended for sensitive data: confirm the gateway's ` +
+        'security features before purchase.'
+    );
+    if (!ctx.ledger?.some((entry) => entry.field === 'securityTier')) {
+      addLedger(
+        ctx,
+        'securityTier',
+        'base',
+        'No purchasable gateway has confirmed IDS/IPS throughput that meets the requirement; the gateway was chosen without it (IDS/IPS recommended, not required).'
+      );
+    }
+    return result;
+  }
+
+  keepRecords(ctx, attempt);
 
   if (!ctx.flags?.some((flag) => flag.code === SECURITY_FALLBACK_CODE)) {
     addFlag(
@@ -346,7 +372,8 @@ function selectGateway(args) {
       vendor,
       reason:
         `Advanced security is not met: no purchasable ${vendor} gateway has confirmed IDS/IPS throughput` +
-        `${Number.isFinite(needed) ? ` of at least ${needed} Mbps` : ''}. ${result.sku.sku} is shown without it`,
+        `${Number.isFinite(needed) ? ` of at least ${needed} Mbps` : ''}, which card payments (POS) need. ` +
+        `${result.sku.sku} is shown without it`,
     },
   };
 }

@@ -400,6 +400,7 @@ test(`advanced security falls back to base tier when no IDPS gateway exists for 
       vendor,
       requirements: {
         securityTier: 'advanced',
+        idpsRequired: true, // POS: the required path keeps the fallback notice
         vpnTunnelsNeeded: { CE: 0, HP: 0 },
       },
       plan: 'cost_efficient',
@@ -437,6 +438,7 @@ test(`advanced security falls back to base tier when no IDPS gateway exists for 
       vendor,
       requirements: {
         securityTier: 'advanced',
+        idpsRequired: true, // POS: the required path keeps the fallback notice
         vpnTunnelsNeeded: { CE: 0, HP: 2 },
       },
       plan: 'high_performance',
@@ -477,6 +479,7 @@ test(`advanced security falls back to base tier when no IDPS gateway exists for 
       vendor,
       requirements: {
         securityTier: 'advanced',
+        idpsRequired: true, // POS: the required path keeps the fallback notice
         redundancy: 'required',
         vpnTunnelsNeeded: { CE: 0, HP: 0 },
       },
