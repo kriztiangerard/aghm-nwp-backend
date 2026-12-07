@@ -2995,3 +2995,146 @@ test('C4: gateway LAN capacity unknown preserves advisory', () => {
     0
   );
 });
+
+
+test('R6: Cisco Business plans explain missing current gateways', () => {
+  const ciscoVendor = {
+    ...omadaVendor,
+    name: 'Cisco Business',
+  };
+
+  const ciscoCatalog = catalog.map(sku => ({
+    ...sku,
+    vendor: ciscoVendor.name,
+    ...(sku.category === 'gateway'
+      ? { status: 'DISCONTINUED' }
+      : {}),
+  }));
+
+  const result = runEngine(
+    input,
+    requirements,
+    [...catalog, ...ciscoCatalog],
+    [ciscoVendor, omadaVendor]
+  );
+
+  const ciscoPlans = result.plans.filter(
+    plan => plan.vendor === ciscoVendor.name
+  );
+
+  assert.deepEqual(
+    ciscoPlans.map(plan => plan.planType),
+    ['CE', 'HP']
+  );
+
+  for (const plan of ciscoPlans) {
+    assert.equal(plan.complete, false);
+
+    const gatewayUnmet = plan.unmet.find(
+      item => item.category === 'gateway'
+    );
+
+    assert.ok(gatewayUnmet);
+    assert.match(gatewayUnmet.reason, /As of December 2026/);
+    assert.match(gatewayUnmet.reason, /RV Series/);
+    assert.ok(!plan.items.some(item => item.category === 'gateway'));
+  }
+
+  const otherPlans = result.plans.filter(
+    plan => plan.vendor === omadaVendor.name
+  );
+
+  assert.equal(otherPlans.length, 2);
+
+  for (const plan of otherPlans) {
+    assert.ok(!plan.unmet.some(
+      item => /previous RV Series/.test(item.reason)
+    ));
+  }
+});
+
+test('R6: current Cisco gateways retain normal selection behavior', () => {
+  const ciscoVendor = {
+    ...omadaVendor,
+    name: 'Cisco Business',
+  };
+
+  const ciscoCatalog =
+    omadaCatalogWithRepresentativeTestPrices().map(sku => ({
+      ...sku,
+      vendor: ciscoVendor.name,
+    }));
+
+  const reqs = {
+    ...requirements,
+    securityTier: 'standard',
+    idpsRequired: false,
+    redundancy: 'none',
+    throughputMetric: 'routing_throughput',
+    vpnTunnelsNeeded: { CE: 0, HP: 0 },
+  };
+
+  const result = runEngine(
+    input,
+    reqs,
+    ciscoCatalog,
+    [ciscoVendor]
+  );
+
+  assert.equal(result.plans.length, 2);
+
+  for (const plan of result.plans) {
+    assert.ok(
+      plan.items.some(item => item.category === 'gateway'),
+      JSON.stringify(plan.unmet)
+    );
+
+    assert.ok(!plan.unmet.some(
+      item => /previous RV Series/.test(item.reason)
+    ));
+  }
+});
+
+test('R6: unpriced current Cisco gateways do not trigger lifecycle disclaimer', () => {
+  const ciscoVendor = {
+    ...omadaVendor,
+    name: 'Cisco Business',
+  };
+
+  const ciscoCatalog =
+    omadaCatalogWithRepresentativeTestPrices().map(sku => ({
+      ...sku,
+      vendor: ciscoVendor.name,
+      ...(sku.category === 'gateway'
+        ? { status: 'ACTIVE', price: null }
+        : {}),
+    }));
+
+  const reqs = {
+    ...requirements,
+    securityTier: 'standard',
+    idpsRequired: false,
+    redundancy: 'none',
+    throughputMetric: 'routing_throughput',
+    vpnTunnelsNeeded: { CE: 0, HP: 0 },
+  };
+
+  const result = runEngine(
+    input,
+    reqs,
+    ciscoCatalog,
+    [ciscoVendor]
+  );
+
+  for (const plan of result.plans) {
+    assert.equal(plan.complete, false);
+
+    const gatewayUnmet = plan.unmet.find(
+      item => item.category === 'gateway'
+    );
+
+    assert.ok(gatewayUnmet);
+    assert.doesNotMatch(gatewayUnmet.reason, /previous RV Series/);
+    assert.match(gatewayUnmet.reason, /price|pricing/i);
+  }
+});

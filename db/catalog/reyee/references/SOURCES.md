@@ -594,3 +594,48 @@ Classification decision:
 
 AC7 assessment: Evidence-supported and ready for QA review,
 subject to the team's definition of active lifecycle status.
+
+
+## December 7, 2026 - Gateway Planning Allocation and IDS/IPS Verification
+
+### RG-EG305GH-P-E: Simultaneous WAN/LAN Allocation
+
+Official manufacturer datasheet:
+https://eo-sgp-cos.ruijie.com/Document/pdf/2025/12/4/RG-EG305GH-P-E_Datasheet_Official_2025-12-04.pdf
+
+Physical interface configuration:
+- One fixed WAN port.
+- One fixed LAN port.
+- Three configurable WAN/LAN ports.
+- Maximum supported WAN allocation: four ports.
+
+PlanNet catalog representation:
+- wan_ports: 2
+- lan_ports: 3
+
+These values represent a valid simultaneous dual-WAN
+planning allocation, not the manufacturer's maximum
+WAN capability.
+
+This allocation prevents the engine from unnecessarily
+underestimating LAN capacity when only two WAN
+connections are required.
+
+No routing throughput, HA, pricing, or security
+specifications are changed.
+
+### IDS/IPS Throughput Verification
+
+Models reviewed:
+- RG-EG105G-V3
+- RG-EG105G-P-V3
+- RG-EG305GH-P-E
+- RG-EG710XS
+
+Dedicated IDS/IPS throughput could not be confirmed
+from the reviewed manufacturer specifications.
+
+Retain unknown IDS/IPS throughput values.
+Do not substitute general routing throughput,
+VPN throughput, or stateful firewall capability
+for measured IDS/IPS throughput.

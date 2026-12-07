@@ -89,7 +89,10 @@ function noCurrentModelUnmet(category, vendor) {
     unmet: {
       category,
       vendor,
-      reason: `No current model found in ${vendor}'s catalog for this requirement`,
+      reason:
+        vendor === 'Cisco Business' && category === 'gateway'
+          ? 'As of December 2026, no current Cisco Business gateway is available in the supported device catalog. No suitable replacement for the previous RV Series gateways has been added. The gateway requirement therefore remains unmet.'
+          : `No current model found in ${vendor}'s catalog for this requirement`,
     },
   };
 }
