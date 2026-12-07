@@ -104,6 +104,22 @@ function filterByTier(candidates, preferredTier) {
   };
 }
 
+// CE only: the preferred tier is a ceiling, so the preferred tier and every cheaper tier compete on total
+// (manuscript: the Cost-Efficient plan is "the lowest-cost qualified configuration"). If no candidate is at
+// or below the ceiling, the nearest tier is used, as for HP. Vendors with no tier are used only when no
+// candidate has one.
+function filterByTierCeiling(candidates, preferredTier) {
+  if (preferredTier === null) return { candidates, tier: null, ceiling: false };
+
+  const tiered = candidates.filter(({ plan }) => tierOf(plan.vendor) !== null);
+  if (tiered.length === 0) return { candidates, tier: null, ceiling: false };
+
+  const withinCeiling = tiered.filter(({ plan }) => tierOf(plan.vendor) <= preferredTier);
+  if (withinCeiling.length > 0) return { candidates: withinCeiling, tier: preferredTier, ceiling: true };
+
+  return { ...filterByTier(candidates, preferredTier), ceiling: false };
+}
+
 function selectDefaultVendors(plans, input, vendors, ctx) {
   const defaultVendor = { CE: null, HP: null };
 
@@ -114,7 +130,7 @@ function selectDefaultVendors(plans, input, vendors, ctx) {
   addLedger(
     ctx,
     'defaultVendor.selectionRule',
-    'Complete plans; preferred price tier, else the nearest tier (cheaper first); non-partial totals first, then lowest total; vendor order breaks ties',
+    'Complete plans; CE: preferred price tier or any cheaper tier, HP: preferred price tier; else the nearest tier (cheaper first); non-partial totals first, then lowest total; vendor order breaks ties',
     'CE and HP defaults are selected independently using plan data.'
   );
 
@@ -243,19 +259,25 @@ function selectDefaultVendors(plans, input, vendors, ctx) {
       }
     }
 
-    const tiered = filterByTier(candidates, preferredTier);
+    const tiered = planType === 'CE'
+      ? filterByTierCeiling(candidates, preferredTier)
+      : filterByTier(candidates, preferredTier);
     candidates = tiered.candidates;
 
     if (preferredTier !== null) {
       addLedger(
         ctx,
         `defaultVendor.${planType}.tier`,
-        tiered.tier === null ? 'not applied' : TIER_NAMES[tiered.tier],
+        tiered.tier === null
+          ? 'not applied'
+          : tiered.ceiling ? `up to ${TIER_NAMES[tiered.tier]}` : TIER_NAMES[tiered.tier],
         tiered.tier === null
           ? `No ${planType} candidate has a price tier, so the tier preference was not applied.`
-          : tiered.tier === preferredTier
-            ? `The preferred ${TIER_NAMES[preferredTier]} tier has a complete ${planType} plan.`
-            : `No complete ${planType} plan is in the preferred ${TIER_NAMES[preferredTier]} tier, so the nearest tier was used.`
+          : tiered.ceiling
+            ? `Complete ${planType} plans in the ${TIER_NAMES[preferredTier]} tier or any cheaper tier compete on total.`
+            : tiered.tier === preferredTier
+              ? `The preferred ${TIER_NAMES[preferredTier]} tier has a complete ${planType} plan.`
+              : `No complete ${planType} plan is in the preferred ${TIER_NAMES[preferredTier]} tier, so the nearest tier was used.`
       );
     }
 
