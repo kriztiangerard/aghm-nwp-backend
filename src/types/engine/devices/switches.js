@@ -424,15 +424,18 @@ function selectCoreSwitch({
 
     return { copperPorts, sfpPorts };
   };
+  // The gateway link is copper. On a fiber backbone it takes a copper port, or, on a core with no
+  // copper port to spare, a spare SFP port with a copper (1000BASE-T) SFP module, which is how an
+  // all-SFP core switch is normally connected to a gateway. Each access uplink takes its own SFP port.
+  const gatewayLinkOnSfp = (ports) =>
+    fiberBackbone && ports.copperPorts < 1 && ports.sfpPorts >= requiredAccessPorts + 1;
   const meetsCorePortRequirements = (switchSku) => {
     const ports = getCorePortCounts(switchSku);
     if (!ports) return false;
 
-    // The topology uses a copper gateway-to-core connection.
-    // Reserve the actual port type required by each connection.
     if (fiberBackbone) {
-      return ports.copperPorts >= 1 &&
-        ports.sfpPorts >= requiredAccessPorts;
+      return (ports.copperPorts >= 1 && ports.sfpPorts >= requiredAccessPorts) ||
+        gatewayLinkOnSfp(ports);
     }
 
     return ports.copperPorts >= requiredAccessPorts + 1;
@@ -480,7 +483,8 @@ function selectCoreSwitch({
   if (!result.ok) {
     const reason =
       `No purchasable ${vendor} core switch meets the ${backbone} backbone ` +
-      `port requirements (${requiredAccessPorts} access uplinks per core switch and one copper gateway link).`;
+      `port requirements (${requiredAccessPorts} access uplinks per core switch and one gateway link` +
+      `${fiberBackbone ? ' on a copper port or a spare SFP port' : ''}).`;
     const unmet = { category: 'switch', vendor, reason };
     ctx.unmet.push(unmet);
     return { ok: false, unmet };
@@ -489,6 +493,17 @@ function selectCoreSwitch({
   if (result.sku.vendor !== vendor) {
     throw new Error(
       `Core switch vendor consistency defect: expected ${vendor}, got ${result.sku.vendor}.`,
+    );
+  }
+
+  const pickedPorts = getCorePortCounts(result.sku);
+  if (pickedPorts && gatewayLinkOnSfp(pickedPorts)) {
+    addFlag(
+      ctx,
+      'CORE_GATEWAY_LINK_SFP',
+      `${result.sku.sku} has no copper port, so the gateway connects to one of its spare SFP ports: ` +
+        'use a copper (1000BASE-T) SFP module, or fiber to an SFP port on the gateway. ' +
+        'Add one module per core switch to the SFP modules for the fiber backbone.',
     );
   }
 

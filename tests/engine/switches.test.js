@@ -953,10 +953,18 @@ test('excludes the synthetic null-price switch and flags it when a priced candid
 // C4: core port compatibility
 const c4Scenarios = [
   {
-    name: 'rejects SFP-only core for copper gateway link',
+    // The gateway link uses a spare SFP port (copper SFP module); flagged.
+    name: 'accepts SFP-only core with a spare SFP port for the gateway link',
     backbone: 'fiber',
     copper: 0,
     sfp: 8,
+    expected: true
+  },
+  {
+    name: 'rejects SFP-only core with no spare SFP port for the gateway link',
+    backbone: 'fiber',
+    copper: 0,
+    sfp: 3,
     expected: false
   },
   {
