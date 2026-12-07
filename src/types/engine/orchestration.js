@@ -618,7 +618,9 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
           sku: accessSwitch.sku.sku,
           qty: accessSwitch.qty,
           floor: accessSwitch.floor,
-          uplinksPerSwitch: accessSwitch.uplinksPerSwitch,
+          // NWP-ENGINE-020: floor uplinks (lead switch) and cascade links to the lead switch.
+          uplinksPerFloor: accessSwitch.uplinksPerFloor,
+          cascadeLinks: accessSwitch.cascadeLinks,
         });
         selectedDeviceItems.push({
   sku: accessSwitch.sku,

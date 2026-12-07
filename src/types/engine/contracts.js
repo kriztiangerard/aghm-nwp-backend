@@ -116,7 +116,10 @@ const CONTRACT_VERSION = 3; // 3: CatalogSku gains required name, optional price
  * @property {string} vendor
  * @property {'CE'|'HP'} planType
  * @property {boolean} complete
- * @property {{category: string, sku: string, qty: number}[]} items
+ * @property {{category: string, sku: string, qty: number, floor?: number, uplinksPerFloor?: number, cascadeLinks?: number}[]} items
+ *                                              // NWP-ENGINE-020: access switch items carry uplinksPerFloor (the uplinks of the
+ *                                              // floor's lead switch, its first unit) and cascadeLinks (qty - 1 on a multi-floor
+ *                                              // site: the copper links from the other units to the lead; 0 on one floor)
  * @property {Bom} bom
  * @property {Object[]} unmet
  * @property {Object[]} flags
