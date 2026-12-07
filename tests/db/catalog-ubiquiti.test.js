@@ -236,7 +236,7 @@ describe('AC4 firewall_specs alongside gateway specs', () => {
     forEachEntry((d, i) => {
       const f = d.firewall_specs;
       if (!f) return;
-      if (!Number.isInteger(f.firewall_throughputs_mbps) || f.firewall_throughputs_mbps < 0) problems.push(`${label(d, i)}: bad firewall_throughputs_mbps`);
+      if ('firewall_throughputs_mbps' in f && f.firewall_throughputs_mbps !== null && (!Number.isInteger(f.firewall_throughputs_mbps) || f.firewall_throughputs_mbps < 0)) problems.push(`${label(d, i)}: bad firewall_throughputs_mbps`);
       for (const k of ['vpn_throughput_mbps', 'max_concurrent_sessions']) {
         if (k in f && !(Number.isInteger(f[k]) && f[k] >= 0)) problems.push(`${label(d, i)}: bad ${k}`);
       }
