@@ -24,7 +24,18 @@ const LISTING_SCHEMA = Object.freeze({
             description:
               'Manufacturer model number or part number of the product (for example ER605, EAP650, U6-Pro, '
               + 'CBS350-24T-4G, RG-ES205GC), usually found in the product name or a "Model"/"SKU"/"P/N" field. '
-              + 'Not the store\'s own item code or barcode. Copy it exactly as shown.',
+              + 'Prefer the manufacturer model number explicitly visible in the product title. '
+              + 'For example, from "TP-LINK ER605 OMADA GIGABIT VPN ROUTER", extract ER605. '
+              + 'From "UBIQUITI U7-PRO CEILING MOUNT ACCESS POINT", extract U7-PRO. '
+              + 'From "GRANDSTREAM GWN7801P MANAGED SWITCH", extract GWN7801P. '
+              + 'Never return internal store IDs, UUIDs, database identifiers, URL slugs, or barcodes '
+              + 'when they are not manufacturer model numbers. '
+              + 'Identifiers such as cmrf6du3j00aqnwuadzmtbl9w and '
+              + '538d27c3-f254-415b-a7dc-858202a7ffb2 are examples of internal identifiers, not model numbers. '
+              + 'Preserve model suffixes, hardware versions, regional variants, and multipack identifiers. '
+              + 'The SKU must belong to the same product as its name and price. '
+              + 'Never copy a model number from another product or guess a missing model. '
+              + 'If no manufacturer model number is explicitly available, return an empty string.',
           },
           name: {
             type: 'string',

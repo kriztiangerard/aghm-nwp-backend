@@ -17,8 +17,8 @@
       "firewall"
     ],
     "gateway_router_specs": {
-      "wan_ports": 1,
-      "lan_ports": 3,
+      "wan_ports": 2,
+      "lan_ports": 2,
       "max_throughput_mbps": 980,
       "vpn_supported": true
     },
@@ -37,7 +37,7 @@
     "name": "Aruba Instant On SG2505P Secure Gateway",
     "description": "5-port SmartRate Secure Gateway with four PoE ports, firewall, IDS/IPS, and VPN capabilities.",
     "is_rack_mountable": true,
-    "u_height": 0,
+    "u_height": 1,
     "lifecycle_status": "active",
     "eos_date": null,
     "eol_date": null,
@@ -48,10 +48,11 @@
       "switch"
     ],
     "gateway_router_specs": {
-      "wan_ports": 1,
+      "wan_ports": 2,
       "lan_ports": 0,
       "max_throughput_mbps": 2400,
-      "vpn_supported": true
+      "vpn_supported": true,
+      "sfp_ports": 0
     },
     "firewall_specs": {
       "firewall_throughputs_mbps": 2300,
@@ -60,10 +61,11 @@
       "idps_throughput_mbps": 2400
     },
     "switch_specs": {
-      "port_count": 4,
-      "poe_ports": 4,
+      "port_count": 3,
+      "poe_ports": 3,
       "poe_budget_w": 64,
-      "layer": 2
+      "layer": 2,
+      "sfp_ports": 0
     }
   }
 ]

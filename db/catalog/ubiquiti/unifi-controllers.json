@@ -1,0 +1,25 @@
+[
+  {
+    "vendor_id": 3,
+    "sku": "UniFiOSServer",
+    "name": "UniFi OS Server",
+    "description": "License-free self-hosted UniFi management software. Derived planning profile for up to 100 managed devices, with two gateway slots and a combined allowance of 98 APs and switches. These allocations are planning constraints, not manufacturer-certified individual limits. Requires a compatible continuously running host with 4 CPU cores, 4 GB RAM, 2 GB swap and 50 GB storage. Host acquisition, maintenance and operating costs are excluded.",
+    "price": 0,
+    "is_rack_mountable": false,
+    "u_height": 0,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "controller",
+    "controller_specs": {
+      "controller_type": "software",
+      "max_managed_aps": 98,
+      "max_managed_switches": 98,
+      "max_managed_gateways": 2,
+      "max_managed_aps_and_switches": 98
+    },
+    "capabilities": [
+      "controller"
+    ]
+  }
+]

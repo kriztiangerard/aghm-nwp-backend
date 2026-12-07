@@ -30,6 +30,12 @@ function getPoeStandard(sku) {
 
   const powerMethod = String(specs.power_method ?? specs.powerMethod ?? '');
   if (/802\.3bt|poe\+\+/i.test(powerMethod)) return 'bt3';
+  // For dual af/at support, size for the recorded maximum AP draw.
+  // Type 1 PoE provides up to 12.95 W at the powered device.
+  if (/802\.3af\s*\/\s*(?:802\.3)?at\b/i.test(powerMethod)) {
+    const drawW = getMaxPowerDrawW(sku);
+    return Number.isFinite(drawW) && drawW <= 12.95 ? 'af' : 'at';
+  }
   if (/802\.3at|poe\+/i.test(powerMethod)) return 'at';
   if (/802\.3af/i.test(powerMethod)) return 'af';
 
