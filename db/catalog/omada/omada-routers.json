@@ -6,15 +6,15 @@
     "name": "Omada ER706WP-4G",
     "description": "Omada VPN router with 4G LTE support, PoE+ ports, and multi-WAN connectivity.",
     "is_rack_mountable": true,
-    "u_height": 0,
+    "u_height": 1,
     "lifecycle_status": "active",
     "eos_date": null,
     "eol_date": null,
     "category": "gateway_router",
     "product_line": "Gigabit VPN Routers",
     "gateway_router_specs": {
-      "wan_ports": 4,
-      "lan_ports": 4,
+      "wan_ports": 2,
+      "lan_ports": 3,
       "max_throughput_mbps": 1000,
       "max_power_draw_w": 64.9,
       "vpn_supported": true,
@@ -27,8 +27,8 @@
       "vpn_throughput_mbps": 670,
       "idps_throughput_mbps": 229,
       "max_concurrent_sessions": 150000,
-      "wan_ports": 4,
-      "lan_ports": 4,
+      "wan_ports": 2,
+      "lan_ports": 3,
       "max_power_draw_w": 64.9
     },
     "capabilities": [
@@ -50,20 +50,22 @@
     "category": "gateway_router",
     "product_line": "10G VPN Routers",
     "gateway_router_specs": {
-      "wan_ports": 12,
-      "lan_ports": 0,
+      "wan_ports": 2,
+      "lan_ports": 8,
       "max_throughput_mbps": 10000,
       "max_power_draw_w": 30,
       "vpn_supported": true,
-      "ha_capability": false
+      "ha_capability": false,
+      "sfp_ports": 2,
+      "sfp_form_factor": "SFP"
     },
     "firewall_specs": {
       "firewall_throughputs_mbps": 2248,
       "vpn_throughput_mbps": 1133,
       "idps_throughput_mbps": 2248,
       "max_concurrent_sessions": 1000000,
-      "wan_ports": 12,
-      "lan_ports": 0,
+      "wan_ports": 2,
+      "lan_ports": 8,
       "max_power_draw_w": 30
     },
     "capabilities": [
@@ -119,19 +121,21 @@
     "category": "gateway_router",
     "product_line": "2.5G Gateways",
     "gateway_router_specs": {
-      "wan_ports": 4,
+      "wan_ports": 2,
       "lan_ports": 4,
       "max_throughput_mbps": 2500,
       "max_power_draw_w": 14.2,
       "vpn_supported": true,
-      "ha_capability": false
+      "ha_capability": false,
+      "sfp_ports": 1,
+      "sfp_form_factor": "SFP"
     },
     "firewall_specs": {
       "firewall_throughputs_mbps": 208,
       "vpn_throughput_mbps": 673,
       "idps_throughput_mbps": 1552,
       "max_concurrent_sessions": 500000,
-      "wan_ports": 4,
+      "wan_ports": 2,
       "lan_ports": 4,
       "max_power_draw_w": 14.2
     },
@@ -154,8 +158,8 @@
     "category": "gateway_router",
     "product_line": "10G High-Throughput VPN Routers",
     "gateway_router_specs": {
-      "wan_ports": 8,
-      "lan_ports": 8,
+      "wan_ports": 2,
+      "lan_ports": 7,
       "max_throughput_mbps": 10000,
       "max_power_draw_w": 26.36,
       "vpn_supported": true,
@@ -166,8 +170,8 @@
       "vpn_throughput_mbps": 3099,
       "idps_throughput_mbps": 4924,
       "max_concurrent_sessions": 2300000,
-      "wan_ports": 8,
-      "lan_ports": 8,
+      "wan_ports": 2,
+      "lan_ports": 7,
       "max_power_draw_w": 26.36
     },
     "capabilities": [
@@ -189,20 +193,22 @@
     "category": "gateway_router",
     "product_line": "Gigabit VPN Routers",
     "gateway_router_specs": {
-      "wan_ports": 6,
-      "lan_ports": 6,
+      "wan_ports": 2,
+      "lan_ports": 3,
       "max_throughput_mbps": 1000,
       "max_power_draw_w": 7.5,
       "vpn_supported": true,
-      "ha_capability": false
+      "ha_capability": false,
+      "sfp_ports": 1,
+      "sfp_form_factor": "SFP"
     },
     "firewall_specs": {
       "firewall_throughputs_mbps": 918,
       "vpn_throughput_mbps": 885,
       "idps_throughput_mbps": 918,
       "max_concurrent_sessions": 150000,
-      "wan_ports": 6,
-      "lan_ports": 6,
+      "wan_ports": 2,
+      "lan_ports": 3,
       "max_power_draw_w": 7.5
     },
     "capabilities": [
@@ -293,7 +299,7 @@
     "category": "gateway_router",
     "product_line": "Gigabit VPN Routers",
     "gateway_router_specs": {
-      "wan_ports": 4,
+      "wan_ports": 2,
       "lan_ports": 0,
       "max_throughput_mbps": 1000,
       "max_power_draw_w": 12,
@@ -303,10 +309,12 @@
       "sfp_form_factor": "SFP"
     },
     "switch_specs": {
-      "port_count": 8,
+      "port_count": 10,
       "poe_ports": 8,
       "poe_budget_w": 64,
-      "layer": 2
+      "layer": 2,
+      "sfp_ports": 2,
+      "sfp_form_factor": "SFP"
     },
     "controller_specs": {
       "controller_type": "integrated",

@@ -645,7 +645,21 @@ function buildPlan(vendor, planType, reqs, input, catalog, ctx, steps = {}) {
   }
 
   if (gatewayResult.ok) {
+    const flagStart = ctx.flags.length;
     flagGatewayLanPorts(ctx, gatewayResult.sku, plan.items);
+
+    const insufficientLan = ctx.flags.slice(flagStart).find(
+      (flag) => flag.code === 'GATEWAY_LAN_PORTS_INSUFFICIENT',
+    );
+
+    if (insufficientLan) {
+      ctx.unmet.push({
+        category: 'gateway',
+        vendor: vendor.name,
+        reason: insufficientLan.message,
+      });
+      plan.complete = false;
+    }
   }
 
     // NWP-ENGINE-015 AC7: controller step. Selection logic lives in NWP-ENGINE-018.

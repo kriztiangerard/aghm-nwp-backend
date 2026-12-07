@@ -2733,3 +2733,265 @@ test('AC6 continues producing other vendor plans when controller selection is un
     ),
   );
 });
+
+
+// C1: plan-level gateway messages
+for (const scenario of [
+  {
+    name: 'unsupported dual WAN',
+    dualWan: false,
+    reason: 'No current gateway supports the required dual-WAN configuration'
+  },
+  {
+    name: 'unconfirmed dual WAN',
+    dualWan: null,
+    reason: 'No current gateway has confirmed dual-WAN capability'
+  }
+]) {
+  test('C1: plan preserves ' + scenario.name, () => {
+    const { buildPlan } = require('../../src/types/engine/orchestration');
+    const { selectGateway } = require('../../src/types/engine/devices/gateway');
+    const ctx = createCtx();
+
+    const testCatalog = catalog.map(sku =>
+      sku.category === 'gateway'
+        ? {
+            ...sku,
+            status: 'ACTIVE',
+            dual_wan: scenario.dualWan,
+            price: 1000
+          }
+        : sku
+    );
+
+    const testRequirements = {
+      ...requirements,
+      redundancy: 'backupWan',
+      securityTier: 'base'
+    };
+
+    assert.ok(testCatalog.some(
+      sku => sku.category === 'gateway' &&
+             sku.vendor === omadaVendor.name
+    ));
+
+    const plan = buildPlan(
+      omadaVendor,
+      'CE',
+      testRequirements,
+      input,
+      testCatalog,
+      ctx,
+      { selectGateway }
+    );
+
+    assert.equal(plan.complete, false);
+
+    const gatewayUnmet = plan.unmet.filter(
+      item => item.category === 'gateway'
+    );
+
+    assert.equal(gatewayUnmet.length, 1);
+    assert.equal(gatewayUnmet[0].reason, scenario.reason);
+    assert.equal(gatewayUnmet[0].vendor, omadaVendor.name);
+
+    assert.ok(ctx.unmet.some(
+      item => item.category === 'gateway' &&
+              item.reason === scenario.reason
+    ));
+
+    assert.equal(
+      plan.items.some(item => item.category === 'gateway'),
+      false
+    );
+  });
+}
+
+
+function c4LanCapacityFixture(ports) {
+  const rows = [
+    ...omadaCatalogWithRepresentativeTestPrices(),
+    {
+      sku: 'C4-TEST-RACK-42U',
+      name: 'Synthetic 42U Test Rack',
+      vendor: 'Generic',
+      category: 'enclosure',
+      status: 'ACTIVE',
+      form_factor: 'rack',
+      rack_units: 42,
+      price: 10000,
+      currency: 'PHP'
+    }
+  ];
+
+  return rows.map(row => {
+    if (row.category !== 'gateway') return row;
+
+    const copy = { ...row };
+
+    if (ports === undefined) {
+      delete copy.copper_ports;
+    } else {
+      copy.copper_ports = ports;
+    }
+
+    return copy;
+  });
+}
+
+function c4LanCapacityPlan(ports) {
+  const result = runEngine(
+    input,
+    requirements,
+    c4LanCapacityFixture(ports),
+    [omadaVendor]
+  );
+
+  const plan = result.plans.find(
+    p => p.planType === 'CE'
+  );
+
+  assert.ok(plan);
+  assert.ok(plan.topology);
+
+  const gateway = plan.topology.nodes.find(
+    n => n.role === 'gateway'
+  );
+
+  assert.ok(gateway);
+
+  const needed = plan.topology.edges.filter(
+    e => e.source === gateway.id &&
+         e.type === 'uplink' &&
+         e.medium === 'copper'
+  ).length;
+
+  assert.ok(needed > 0);
+
+  return { plan, result, needed };
+}
+
+test('C4: gateway LAN capacity exact fit remains complete', () => {
+  const baseline = c4LanCapacityPlan(100);
+
+  assert.equal(
+    baseline.plan.complete,
+    true,
+    JSON.stringify({
+      unmet: baseline.plan.unmet,
+      flags: baseline.plan.flags,
+      items: baseline.plan.items
+    }, null, 2)
+  );
+
+  const { plan, needed } =
+    c4LanCapacityPlan(baseline.needed);
+
+  assert.equal(needed, baseline.needed);
+  assert.equal(plan.complete, true);
+
+  assert.ok(
+    !plan.flags.some(f =>
+      f.code.startsWith('GATEWAY_LAN_PORTS_')
+    )
+  );
+});
+
+test('C4: gateway LAN capacity shortage marks plan incomplete', () => {
+  const baseline = c4LanCapacityPlan(100);
+
+  assert.equal(
+    baseline.plan.complete,
+    true,
+    JSON.stringify({
+      unmet: baseline.plan.unmet,
+      flags: baseline.plan.flags,
+      items: baseline.plan.items
+    }, null, 2)
+  );
+
+  // Force at least two direct switch links if the
+  // standard fixture only selects one switch.
+  const reqs = {
+    ...requirements,
+    redundancy: 'required'
+  };
+
+  const run = ports => {
+    const result = runEngine(
+      input,
+      reqs,
+      c4LanCapacityFixture(ports),
+      [omadaVendor]
+    );
+
+    return {
+      result,
+      plan: result.plans.find(p => p.planType === 'CE')
+    };
+  };
+
+  const sufficient = run(100);
+
+  assert.equal(sufficient.plan.complete, true);
+
+  const gateway = sufficient.plan.topology.nodes.find(
+    n => n.role === 'gateway'
+  );
+
+  const needed = sufficient.plan.topology.edges.filter(
+    e => e.source === gateway.id &&
+         e.type === 'uplink' &&
+         e.medium === 'copper'
+  ).length;
+
+  assert.ok(needed >= 2);
+
+  const { plan, result } = run(needed - 1);
+
+  assert.equal(plan.complete, false);
+
+  assert.ok(plan.flags.some(
+    f => f.code === 'GATEWAY_LAN_PORTS_INSUFFICIENT'
+  ));
+
+  assert.equal(
+    plan.unmet.filter(
+      u => u.category === 'gateway' &&
+           /LAN port/i.test(u.reason)
+    ).length,
+    1
+  );
+
+  assert.equal(result.defaultVendor.CE, null);
+});
+
+test('C4: gateway LAN capacity unknown preserves advisory', () => {
+  const baseline = c4LanCapacityPlan(100);
+
+  assert.equal(
+    baseline.plan.complete,
+    true,
+    JSON.stringify({
+      unmet: baseline.plan.unmet,
+      flags: baseline.plan.flags,
+      items: baseline.plan.items
+    }, null, 2)
+  );
+
+  const { plan } = c4LanCapacityPlan(undefined);
+
+  assert.equal(plan.complete, true);
+
+  assert.ok(plan.flags.some(
+    f => f.code === 'GATEWAY_LAN_PORTS_UNCONFIRMED'
+  ));
+
+  assert.equal(
+    plan.unmet.filter(
+      u => u.category === 'gateway' &&
+           /LAN port/i.test(u.reason)
+    ).length,
+    0
+  );
+});

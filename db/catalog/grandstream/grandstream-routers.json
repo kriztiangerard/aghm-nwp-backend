@@ -14,8 +14,8 @@
     "eos_date": null,
     "eol_date": null,
     "gateway_router_specs": {
-      "wan_ports": 1,
-      "lan_ports": 5,
+      "wan_ports": 2,
+      "lan_ports": 4,
       "max_throughput_mbps": 2200,
       "vpn_supported": true,
       "ha_capability": null

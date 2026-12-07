@@ -511,3 +511,69 @@ test('AC9: inputs are not mutated', () => {
   assert.doesNotThrow(() => countManagedDevices(deepFreeze(items(3, 2, 1))));
   assert.doesNotThrow(() => integratedControllerCheck(deepFreeze(integratedGateway('G')), createCtx()));
 });
+
+for (const controllerType of ['software', 'hardware', 'cloud']) {
+  for (const planType of ['CE', 'HP']) {
+    test(
+      'C2: software hosting advisory - ' + controllerType + ' ' + planType,
+      () => {
+        const { selectController } = require(
+          '../../src/types/engine/devices/controller.js'
+        );
+
+        const { createCtx } = require(
+          '../../src/types/engine/ctx.js'
+        );
+
+        const ctx = createCtx();
+
+        const row = {
+          sku: 'C2-TEST-' + controllerType,
+          name: 'Synthetic C2 Controller',
+          vendor: 'C2 Test Vendor',
+          category: 'controller',
+          status: 'ACTIVE',
+          currency: 'PHP',
+          price: controllerType === 'software' ? 0 : 10000,
+          controller_type: controllerType,
+          max_managed_aps: 98,
+          max_managed_switches: 98,
+          max_managed_gateways: 2,
+          max_managed_aps_and_switches: 98
+        };
+
+        const result = selectController(
+          row.vendor,
+          planType,
+          { aps: 17, switches: 4, gateways: 2 },
+          [row],
+          ctx
+        );
+
+        assert.equal(result.ok, true);
+        assert.equal(result.sku.sku, row.sku);
+        assert.equal(result.sku.price, row.price);
+        assert.equal(result.qty, 1);
+        assert.equal(ctx.unmet.length, 0);
+
+        const expected = controllerType === 'software' ? 1 : 0;
+
+        const contextFlags = ctx.flags.filter(
+          f => f.code === 'CONTROLLER_SOFTWARE_HOST_REQUIRED'
+        );
+
+        const resultFlags = result.flags.filter(
+          f => f.code === 'CONTROLLER_SOFTWARE_HOST_REQUIRED'
+        );
+
+        assert.equal(contextFlags.length, expected);
+        assert.equal(resultFlags.length, expected);
+
+        if (expected) {
+          assert.match(contextFlags[0].message, /host/i);
+          assert.match(contextFlags[0].message, /excluded/i);
+        }
+      }
+    );
+  }
+}
