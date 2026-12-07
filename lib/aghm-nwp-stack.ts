@@ -19,6 +19,7 @@ import { PriceSyncWorkflow } from './price-sync-workflow';
 // so the plan's limit is never exceeded. Raise FIRECRAWL_PLAN_BROWSERS only after upgrading the plan.
 const FIRECRAWL_PAGES_PER_BATCH = 2;
 const FIRECRAWL_PLAN_BROWSERS = 2;
+const CONCURRENT_ENGINE_REQUESTS = 20;
 
 export class AghmNwpStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -172,6 +173,7 @@ export class AghmNwpStack extends cdk.Stack {
         entry: path.join(handlersDir, 'entry.js'),
         timeout: cdk.Duration.seconds(29),   // API Gateway HTTP APIs cut off at 30 s
         memorySize: 512,
+        reservedConcurrentExecutions: CONCURRENT_ENGINE_REQUESTS,
         environment: { ...databaseEnvironment, STATE_MACHINE_ARN: engineMachine.stateMachineArn },
         logGroup: makeLogGroup('EntryLogs'),
       });
@@ -275,7 +277,10 @@ export class AghmNwpStack extends cdk.Stack {
 
     // The API has no login, so cap the request rate to limit cost and load from abuse.
     const defaultStage = httpApi.defaultStage!.node.defaultChild as apigwv2.CfnStage;
-    defaultStage.defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };
+    defaultStage.defaultRouteSettings = {
+      throttlingRateLimit: CONCURRENT_ENGINE_REQUESTS,
+      throttlingBurstLimit: CONCURRENT_ENGINE_REQUESTS,
+    };
 
     const engineIntegration = new HttpLambdaIntegration(
       'EngineIntegration',
