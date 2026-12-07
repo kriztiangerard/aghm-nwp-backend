@@ -284,3 +284,101 @@ describe('normalizeRecord: price ranges on listings (decision by G, 2026-11-26)'
     assert.equal(result.record.priceCentavos, 399000);
   });
 });
+
+describe('Grandstream brand prefix normalization', () => {
+  const index = buildSkuIndex([
+    { deviceId: 901, sku: 'GWN7801P' },
+    { deviceId: 902, sku: 'GWN7802P' },
+    { deviceId: 903, sku: 'GWN7801' },
+  ]);
+
+  test('matches Grandstream hyphen-prefixed SKU', () => {
+    assert.equal(
+      matchSku(index, 'GRANDSTREAM-GWN7801P'),
+      901
+    );
+  });
+
+  test('matches Grandstream space-prefixed SKU', () => {
+    assert.equal(
+      matchSku(index, 'Grandstream GWN7802P'),
+      902
+    );
+  });
+
+  test('preserves exact manufacturer SKU matching', () => {
+    assert.equal(
+      matchSku(index, 'GWN7801P'),
+      901
+    );
+  });
+
+  test('does not confuse PoE and non-PoE models', () => {
+    assert.equal(
+      matchSku(index, 'GRANDSTREAM-GWN7801'),
+      903
+    );
+  });
+
+  test('does not remove model version suffixes', () => {
+    assert.equal(
+      matchSku(index, 'GRANDSTREAM-GWN7801P-V2'),
+      undefined
+    );
+  });
+
+  test('normalizes Grandstream price records', () => {
+    const result = normalizeListing([
+      {
+        sku: 'GRANDSTREAM-GWN7801P',
+        price: 'PHP 12,320.00'
+      },
+      {
+        sku: 'GRANDSTREAM-GWN7802P',
+        price: 'PHP 17,810.00'
+      },
+      {
+        sku: 'GRANDSTREAM-IMPLEMENTATION_COST',
+        price: 'PHP 20,160.00'
+      }
+    ], SOURCE, index, RETRIEVED_AT);
+
+    assert.deepEqual(
+      result.records.map(r => [r.deviceId, r.price]),
+      [
+        [901, '12320.00'],
+        [902, '17810.00']
+      ]
+    );
+
+    assert.equal(result.unmatched, 1);
+    assert.equal(result.rejected.length, 0);
+  });
+
+  test('prefers a unique separator-insensitive match', () => {
+    const index = buildSkuIndex([
+      { deviceId: 904, sku: 'GWN7801P' },
+      { deviceId: 905, sku: 'Grandstream GWN7801P' }
+    ]);
+
+    assert.equal(
+      matchSku(index, 'GRANDSTREAM-GWN7801P'),
+      905
+    );
+  });
+
+  test('rejects ambiguous brand-prefix matches', () => {
+    const ambiguousIndex = buildSkuIndex([
+      { deviceId: 904, sku: 'GWN7801P' },
+      { deviceId: 905, sku: 'Grandstream GWN7801P' }
+    ]);
+
+    assert.equal(
+      matchSku(
+        ambiguousIndex,
+        'GRANDSTREAM-GRANDSTREAM-GWN7801P'
+      ),
+      undefined
+    );
+  });
+});
