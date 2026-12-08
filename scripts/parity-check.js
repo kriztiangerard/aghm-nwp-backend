@@ -48,6 +48,7 @@ const { run, prepare } = require(engine('index.js'));
 const vendorPlans = require(engine('handlers/vendor-plans.js')).handler;
 const assemble = require(engine('handlers/assemble.js')).handler;
 const { finalizeEngineResult } = require(engine('steps/assemble.js'));
+const { unpack } = require(engine('handlers/transport.js'));
 
 // ---- helpers -----------------------------------------------------------------------------------------------------
 const roundTrip = (value) => JSON.parse(JSON.stringify(value));
@@ -105,7 +106,11 @@ async function pipeline(payload, sizes) {
   }
 
   const state = track('assemble input (state + vendorResults)', roundTrip({ ...prepared, vendorResults }));
-  return track('final output (EngineResult)', roundTrip(await assemble(state)));
+  // The stages pass compressed results (handlers/transport.js); sizes are measured as sent, then unpacked.
+  const output = track('final output (compressed EngineResult)', roundTrip(await assemble(state)));
+  const result = unpack(output.resultGz);
+  if (sizes) sizes.push({ label: 'API response body (EngineResult, not a state)', bytes: bytesOf(result), notState: true });
+  return result;
 }
 
 // DB mode only: the vendor-scoped SQL must return exactly that vendor's rows plus the Generic rows of the full load.
@@ -142,7 +147,7 @@ const report = (name, problems) => {
   report('Determinism: pipeline run twice gives identical results', diff(piped, pipedAgain, 'run2'));
   if (!catalogFile) report('Scoping: vendor-scoped catalog equals the full catalog filtered per vendor', await scopingCheck());
 
-  const worst = Math.max(...sizes.map((entry) => entry.bytes));
+  const worst = Math.max(...sizes.filter((entry) => !entry.notState).map((entry) => entry.bytes));
   console.log('\nPayload sizes (Step Functions limit is 256 KB per state input or output):');
   sizes.forEach((entry) => console.log(`  ${(entry.bytes / 1024).toFixed(1).padStart(7)} KB  ${String(Math.round((entry.bytes / STATE_LIMIT_BYTES) * 100)).padStart(3)}%  ${entry.label}`));
   report('Size: every stage payload is under 256 KB', worst >= STATE_LIMIT_BYTES ? [`largest payload is ${(worst / 1024).toFixed(1)} KB`] : []);

@@ -1,6 +1,7 @@
 'use strict';
 const { SFNClient, StartSyncExecutionCommand } = require('@aws-sdk/client-sfn');
 const { prepare } = require('../index');
+const { unpackText } = require('./transport');
 
 const sfn = new SFNClient({});
 const json = (statusCode, body) => ({
@@ -38,7 +39,11 @@ exports.handler = async (event) => {
       stateMachineArn: process.env.STATE_MACHINE_ARN,
       input: JSON.stringify(prepared),
     }));
-    if (res.status === 'SUCCEEDED') return json(200, res.output);   // res.output is already a JSON string
+    if (res.status === 'SUCCEEDED') {
+      // The state machine returns the EngineResult compressed (transport.js); the API returns it as plain JSON.
+      const output = JSON.parse(res.output);
+      return json(200, typeof output.resultGz === 'string' ? unpackText(output.resultGz) : res.output);
+    }
     console.error('Execution failed', res.error, res.cause);
   } catch (err) {
     console.error(err);
