@@ -762,7 +762,7 @@ test('requires two core switches and two access uplinks per floor when redundanc
   assert.equal(result.coreSwitchQuantity, 2);
   assert.equal(result.uplinksPerFloor, 2);
   assert.deepEqual(
-    result.accessSwitches.map(item => item.uplinksPerSwitch),
+    result.accessSwitches.map(item => item.uplinksPerFloor),
     [2, 2]
   );
 });
@@ -822,7 +822,8 @@ test('requires no access uplinks for a single-floor site', () => {
 
   assert.equal(result.ok, true);
   assert.equal(result.uplinksPerFloor, 0);
-  assert.equal(result.accessSwitches[0].uplinksPerSwitch, 0);
+  assert.equal(result.accessSwitches[0].uplinksPerFloor, 0);
+  assert.equal(result.accessSwitches[0].cascadeLinks, 0);
 });
 
 const { computePoeBudget } = require('../../src/types/engine/devices/poe.js');
@@ -1036,8 +1037,9 @@ for (const scenario of c4Scenarios) {
       },
       plan: 'CE',
       ctx,
-      accessSwitches: [{ qty: 3 }],
-      uplinksPerSwitch: scenario.uplinks ?? 1,
+      // NWP-ENGINE-020: the core is sized per floor (lead switch), so three floors give three uplinks.
+      accessSwitches: [{ qty: 2 }, { qty: 1 }, { qty: 3 }],
+      uplinksPerFloor: scenario.uplinks ?? 1,
       coreSwitchQuantity: scenario.coreQty ?? 1
     });
 

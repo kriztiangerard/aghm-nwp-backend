@@ -29,20 +29,24 @@ const compact = (object) =>
   Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 
 // Mirrors calculateAccessSwitchUplinks in switches.js (kept local so this module does not pull in selection code).
-function accessUplinksPerSwitch(floors, redundancyRequired) {
+// NWP-ENGINE-020: these are the uplinks of a floor, carried by the floor's lead switch.
+function accessUplinksPerFloor(floors, redundancyRequired) {
   if (floors === 1) return 0;
   return redundancyRequired ? 2 : 1;
 }
 
 // Same arithmetic as the selector: ports = copper + SFP, uplinks are taken out of that, PoE ports are a subset.
-function switchCapacity(row, uplinks) {
+// NWP-ENGINE-020: cascadePorts are copper ports used by cascade links (a lead switch gives one per
+// member; a member gives one to its lead), so they also come out of the PoE-capable copper ports.
+function switchCapacity(row, uplinks, cascadePorts = 0) {
   const copper = Number.isInteger(row?.copper_ports) ? row.copper_ports : null;
   const sfp = Number.isInteger(row?.sfp_ports) ? row.sfp_ports : 0;
   const poe = Number.isInteger(row?.poe_ports) ? row.poe_ports : null;
-  const edgePorts = copper === null ? 0 : Math.max(0, copper + sfp - uplinks);
+  const edgePorts = copper === null ? 0 : Math.max(0, copper + sfp - uplinks - cascadePorts);
+  const usableCopper = copper === null ? 0 : Math.max(0, copper - cascadePorts);
   return {
     edgePorts,
-    poePorts: Math.min(poe ?? 0, edgePorts),
+    poePorts: Math.min(poe ?? 0, usableCopper, edgePorts),
     copperKnown: copper !== null,
     poeKnown: poe !== null,
   };
@@ -268,6 +272,9 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
 
   const switchUnits = [];
   let switchOrdinal = 0;
+  // NWP-ENGINE-020: with more than one floor, each access item is one floor's switches. Its first unit
+  // is the lead switch (it carries the floor uplinks); the other units cascade to the lead over copper.
+  const cascading = hasAccessLayer && input.floors > 1;
   switchItems.forEach((item, itemIndex) => {
     const info = describe(item);
     const layer = itemIndex === 0 ? 'core' : 'access';
@@ -285,7 +292,13 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
         switchPlacements(item, layer, switchOrdinal)
       );
       switchOrdinal += 1;
-      switchUnits.push({ id, layer, sku: item.sku, row: info.row });
+      let floorRole = null;
+      let cascadePorts = 0;
+      if (layer === 'access' && cascading) {
+        floorRole = unit === 0 ? 'lead' : 'member';
+        cascadePorts = unit === 0 ? item.qty - 1 : 1;
+      }
+      switchUnits.push({ id, layer, sku: item.sku, row: info.row, itemIndex, floorRole, cascadePorts });
     }
   });
 
@@ -371,12 +384,15 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
 
   // ---- Attachment: fixed fill rule over the pool, in plan order (AC4) ----
   const redundancyRequired = String(reqs.redundancy ?? '').toLowerCase() === 'required';
-  const uplinks = accessUnits.length > 0 ? accessUplinksPerSwitch(input.floors, redundancyRequired) : 0;
+  const floorUplinks = accessUnits.length > 0 ? accessUplinksPerFloor(input.floors, redundancyRequired) : 0;
 
   // With no switch at all, edge devices hang off the gateway with no port limit.
   const pool = (poolUnits.length > 0 ? poolUnits : [{ id: gatewayId, unlimited: true }]).map((unit) => {
     if (unit.unlimited) return { id: unit.id, edgeFree: Infinity, poeFree: Infinity, capacity: null };
-    const capacity = switchCapacity(unit.row, uplinks);
+    // Only the lead switch of a floor carries uplinks; members give one copper port to the cascade.
+    // Without cascading (single floor, or no access layer) every access unit is sized as before.
+    const uplinks = unit.floorRole === 'member' ? 0 : floorUplinks;
+    const capacity = switchCapacity(unit.row, uplinks, unit.cascadePorts ?? 0);
     return { id: unit.id, sku: unit.sku, edgeFree: capacity.edgePorts, poeFree: capacity.poePorts, capacity };
   });
 
@@ -430,6 +446,14 @@ function buildTopology(plan, reqs, input, ctx, catalog) {
 
   const backboneMedium = reqs.backbone === 'fiber' ? 'fiber' : 'copper';
   accessUnits.forEach((access) => {
+    if (access.floorRole === 'member') {
+      // NWP-ENGINE-020: a member switch cascades to its floor's lead switch over one copper link.
+      const lead = accessUnits.find(
+        (candidate) => candidate.itemIndex === access.itemIndex && candidate.floorRole === 'lead'
+      );
+      addEdge(lead.id, access.id, 'cascade', 'copper');
+      return;
+    }
     coreUnits.forEach((core) => addEdge(core.id, access.id, 'uplink', backboneMedium));
   });
 
