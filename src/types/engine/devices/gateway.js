@@ -8,6 +8,22 @@
 const { selectSku, filterByLifecycle, unmetResult } = require('../select.js');
 const { addFlag, addLedger, createCtx } = require('../ctx.js');
 
+const isPositiveNumber = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+// Routing throughput is checked against the required speed. When a gateway has no published routing
+// throughput but has a published IDS/IPS throughput, the IDS/IPS figure is used instead. It is measured with
+// deep inspection on, so the gateway routes at least that fast: a lower bound, never an overstatement.
+// The catalog is not changed; the plan records the substitution as an assumption.
+function throughputFor(sku, throughputField) {
+  if (Number.isFinite(sku[throughputField])) {
+    return { mbps: sku[throughputField], fromIdps: false };
+  }
+  if (throughputField === 'routing_throughput_mbps' && isPositiveNumber(sku.idps_throughput_mbps)) {
+    return { mbps: sku.idps_throughput_mbps, fromIdps: true };
+  }
+  return { mbps: undefined, fromIdps: false };
+}
+
 // One selection pass. vpnTunnelsNeeded is 0 when VPN is not being required.
 function selectGatewayPass({ catalog, vendor, requirements, plan, cePick, ctx, vpnTunnelsNeeded }) {
 
@@ -38,8 +54,7 @@ function selectGatewayPass({ catalog, vendor, requirements, plan, cePick, ctx, v
         ['ACTIVE', 'SUNSETTING'].includes(sku.status) &&
         typeof sku.price === 'number' &&
         Number.isFinite(sku.price) &&
-        Number.isFinite(sku[throughputField]) &&
-        sku[throughputField] >= requiredMbps
+        throughputFor(sku, throughputField).mbps >= requiredMbps
     );
 
   const hasUnknownThroughput =
@@ -50,8 +65,7 @@ function selectGatewayPass({ catalog, vendor, requirements, plan, cePick, ctx, v
         ['ACTIVE', 'SUNSETTING'].includes(sku.status) &&
         typeof sku.price === 'number' &&
         Number.isFinite(sku.price) &&
-        (sku[throughputField] === undefined ||
-          sku[throughputField] === null)
+        throughputFor(sku, throughputField).mbps === undefined
     );
 
   if (hasUnknownThroughput) {
@@ -76,10 +90,7 @@ function selectGatewayPass({ catalog, vendor, requirements, plan, cePick, ctx, v
 
     if (
       hasThroughputRequirement &&
-      !(
-        Number.isFinite(sku[throughputField]) &&
-        sku[throughputField] >= requiredMbps
-      )
+      !(throughputFor(sku, throughputField).mbps >= requiredMbps)
     ) {
       return false;
     }
@@ -131,7 +142,25 @@ function selectGatewayPass({ catalog, vendor, requirements, plan, cePick, ctx, v
     );
   }
 
-  const selectForTier = (tierPool) => {
+  // Records the IDS/IPS substitute for routing throughput when the selected gateway was judged on it.
+  const noteThroughputSource = (result) => {
+    if (!result.ok || !hasThroughputRequirement) return result;
+    const { mbps, fromIdps } = throughputFor(result.sku, throughputField);
+    if (fromIdps) {
+      addLedger(
+        ctx,
+        'gatewayRoutingThroughput',
+        `${mbps} Mbps (IDS/IPS figure)`,
+        `${result.sku.sku} has no published routing throughput; its published IDS/IPS throughput (${mbps} Mbps) ` +
+          `was used as a minimum against the required ${requiredMbps} Mbps.`
+      );
+    }
+    return result;
+  };
+
+  const selectForTier = (tierPool) => noteThroughputSource(selectForTierPool(tierPool));
+
+  const selectForTierPool = (tierPool) => {
     if (!needsDualWan) {
       return selectSku({ ...selectionArgs, pool: tierPool, qty: 1 });
     }
