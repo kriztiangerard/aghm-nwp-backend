@@ -14,6 +14,9 @@ const STATIC_LIMITATIONS = Object.freeze([
   'The Bill of Materials covers major network equipment only (gateways/routers, switches, wireless access points, controllers where applicable, and racks or enclosures). Firewall functions are provided by the gateway and appear as a logical node in the topology. No separate firewall appliance is included or priced. It excludes cabling, cable accessories and other minor installation materials, and actual quantities must be determined through a physical site survey and detailed deployment planning.',
   'The topology is a logical design only. It does not include IP addressing, rack elevations, wireless coverage analysis, cable routing or network simulation.',
   'Prices are planning estimates based on the product catalog at the time the plan was generated. Actual prices may vary due to taxes, shipping, installation fees, promotions and product availability, so confirm current pricing and availability with the distributor before purchasing.',
+  // Applies to every vendor: software controllers (for example TP-Link Omada Software Controller or a self-hosted
+  // UniFi Network Server) run on a computer the business provides.
+  'A software controller from any vendor needs a PC, server or other host device that stays on to manage the network. The host device is not included in the Bill of Materials or the estimated total.',
 ]);
 
 const GREENFIELD_NOTICE =

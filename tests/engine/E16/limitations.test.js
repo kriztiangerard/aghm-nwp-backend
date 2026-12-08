@@ -8,7 +8,7 @@ const build = (plan = makePlan(), inp = input(), ledger = []) => buildLimitation
 const has = (lines, pattern) => lines.some((line) => pattern.test(line));
 
 test('AC8: the four static limitations always appear, for any plan', () => {
-  assert.equal(STATIC_LIMITATIONS.length, 4);
+  assert.equal(STATIC_LIMITATIONS.length, 5);
   const complete = build();
   const incomplete = build(makePlan({ complete: false }));
   STATIC_LIMITATIONS.forEach((line) => {
