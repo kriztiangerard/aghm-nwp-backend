@@ -55,22 +55,25 @@ const fiberUplinks = (plan) => {
   return plan.topology.edges.filter((edge) => edge.medium === 'fiber' && layerOf.get(edge.target) === 'access');
 };
 
-test('AC7: links are counted per access switch uplink and match the topology', () => {
+// NWP-ENGINE-020 replaces the per-switch count of AC7: links are counted per floor (lead switch),
+// and the other switches on a floor cascade to the lead over copper. See engine020-floor-uplinks.test.js.
+test('AC7 (as amended by NWP-ENGINE-020): links are counted per floor and match the topology', () => {
   const { ce } = run(twoFloorsManyPcs);
-  const accessUnits = itemsOf(ce, 'switch').slice(1).reduce((total, item) => total + item.qty, 0);
+  const floorItems = itemsOf(ce, 'switch').slice(1);
+  const accessUnits = floorItems.reduce((total, item) => total + item.qty, 0);
   assert.ok(accessUnits > 2, 'fixture should need more than one switch per floor');
-  assert.equal(ce.optics.links, accessUnits);
-  assert.equal(ce.optics.modules, accessUnits * 2);
+  assert.equal(ce.optics.links, floorItems.length);
+  assert.equal(ce.optics.modules, floorItems.length * 2);
   assert.equal(fiberUplinks(ce).length, ce.optics.links);
 });
 
-test('AC7: redundant uplinks double the links, matching the paths to both cores', () => {
+test('AC7 (as amended by NWP-ENGINE-020): redundant uplinks double the links, matching the paths to both cores', () => {
   const { ce } = run((config) => {
     twoFloorsManyPcs(config);
     config.internet.downtimeImpact = 'every_minute_matters';
   });
-  const accessUnits = itemsOf(ce, 'switch').slice(1).reduce((total, item) => total + item.qty, 0);
-  assert.equal(ce.optics.links, accessUnits * 2);
+  const floorItems = itemsOf(ce, 'switch').slice(1);
+  assert.equal(ce.optics.links, floorItems.length * 2);
   assert.equal(fiberUplinks(ce).length, ce.optics.links);
 });
 

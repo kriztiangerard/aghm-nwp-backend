@@ -53,7 +53,7 @@ function stepsFor({ gatewayRow, gatewayQty = 1, aps = 12, switches = 4, controll
     computePoeBudget: () => ({ perFloor: [{ budgetW: 10 }] }),
     selectSwitches: () => ({
       ok: true,
-      accessSwitches: [{ floor: 1, sku: SW, qty: switches - 1, uplinksPerSwitch: 1, flags: [] }],
+      accessSwitches: [{ floor: 1, sku: SW, qty: switches - 1, uplinksPerFloor: 1, cascadeLinks: switches - 2, flags: [] }],
       coreSwitch: { sku: SW, qty: 1, flags: [] },
       coreSwitchQuantity: 1,
       uplinksPerFloor: 1,

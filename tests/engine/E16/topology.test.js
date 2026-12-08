@@ -67,7 +67,7 @@ test('AC1: the first switch item is the core even when it shares a SKU with the 
 
 test('AC2: every required link exists with a valid type', () => {
   const { topology } = build();
-  const valid = new Set(['wan', 'uplink', 'poe', 'access', 'management']);
+  const valid = new Set(['wan', 'uplink', 'cascade', 'poe', 'access', 'management']); // cascade: NWP-ENGINE-020
   topology.edges.forEach((edge) => assert.ok(valid.has(edge.type), `bad type ${edge.type}`));
 
   const has = (source, target, type) =>

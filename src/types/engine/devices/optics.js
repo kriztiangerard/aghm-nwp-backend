@@ -75,12 +75,21 @@ function resolveFormFactor(sw, ctx) {
   return sw.sfp_form_factor;
 }
 
-// NWP-ENGINE-019 AC7: with a core, every access switch unit has its own uplink(s), so the links are
-// counted per switch. This matches the core port sizing and the topology's fiber edges per core path.
+// NWP-ENGINE-020 (replaces the per-switch count of NWP-ENGINE-019 AC7): with a core, each floor's
+// lead switch carries the floor's uplinks and the other units cascade to it over copper, so the fiber
+// links are counted per floor. This matches the core port sizing and the topology's fiber edges.
+// A group without uplinksPerFloor (results from before ENGINE-020) is still counted per switch.
 // Returns null when there are no switch uplinks to count (single floor, or no switches selected).
+function linksOf(accessSwitch) {
+  if (Number.isInteger(accessSwitch.uplinksPerFloor)) {
+    return accessSwitch.qty > 0 ? accessSwitch.uplinksPerFloor : 0;
+  }
+  return accessSwitch.qty * (accessSwitch.uplinksPerSwitch ?? 0);
+}
+
 function countUplinkLinks(switching) {
   const links = (switching?.accessSwitches ?? []).reduce(
-    (total, accessSwitch) => total + accessSwitch.qty * (accessSwitch.uplinksPerSwitch ?? 0),
+    (total, accessSwitch) => total + linksOf(accessSwitch),
     0
   );
   return links > 0 ? links : null;
@@ -110,7 +119,7 @@ function moduleForEnds(first, second) {
 // One entry per access switch group. Returns null when there are no uplinks between two switches to check.
 function resolveUplinkModules(switching, ctx) {
   const groups = (switching?.accessSwitches ?? [])
-    .map((accessSwitch) => ({ accessSwitch, links: accessSwitch.qty * (accessSwitch.uplinksPerSwitch ?? 0) }))
+    .map((accessSwitch) => ({ accessSwitch, links: linksOf(accessSwitch) }))
     .filter((group) => group.links > 0);
   if (groups.length === 0) return null;
 
