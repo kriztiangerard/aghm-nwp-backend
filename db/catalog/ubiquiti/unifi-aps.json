@@ -19,7 +19,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": true,
-      "power_method": "PoE++"
+      "power_method": "PoE++",
+      "max_power_draw_w": 29
     },
     "capabilities": ["ap"]
   },
@@ -43,7 +44,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": true,
-      "power_method": "PoE+"
+      "power_method": "PoE+",
+      "max_power_draw_w": 22
     },
     "capabilities": ["ap"]
   },
@@ -117,7 +119,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE"
+      "power_method": "PoE",
+      "max_power_draw_w": 14
     },
     "capabilities": ["ap"]
   },
@@ -141,7 +144,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE"
+      "power_method": "PoE",
+      "max_power_draw_w": 13
     },
     "capabilities": ["ap"]
   },
@@ -165,7 +169,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": true,
-      "power_method": "PoE+"
+      "power_method": "PoE+",
+      "max_power_draw_w": 22
     },
     "capabilities": ["ap"]
   },
@@ -189,7 +194,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": true,
-      "power_method": "PoE+"
+      "power_method": "PoE+",
+      "max_power_draw_w": 22
     },
     "capabilities": ["ap"]
   },
@@ -313,7 +319,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": true,
-      "power_method": "PoE+"
+      "power_method": "PoE+",
+      "max_power_draw_w": 22
     },
     "capabilities": ["ap"]
   },
@@ -337,7 +344,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": true,
-      "power_method": "PoE+; PoE++ required for PoE output"
+      "power_method": "PoE+; PoE++ required for PoE output",
+      "max_power_draw_w": 21
     },
     "capabilities": ["ap"]
   },
@@ -361,7 +369,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE"
+      "power_method": "PoE",
+      "max_power_draw_w": 13
     },
     "capabilities": ["ap"]
   },
@@ -385,7 +394,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE+"
+      "power_method": "PoE+",
+      "max_power_draw_w": 18.5
     },
     "capabilities": ["ap"]
   },
@@ -409,7 +419,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE"
+      "power_method": "PoE",
+      "max_power_draw_w": 9
     },
     "capabilities": ["ap"]
   },
@@ -458,7 +469,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE"
+      "power_method": "PoE",
+      "max_power_draw_w": 9
     },
     "capabilities": ["ap"]
   },
@@ -482,7 +494,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE"
+      "power_method": "PoE",
+      "max_power_draw_w": 6.5
     },
     "capabilities": ["ap"]
   },
@@ -506,7 +519,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE"
+      "power_method": "PoE",
+      "max_power_draw_w": 6.5
     },
     "capabilities": ["ap"]
   },
@@ -530,7 +544,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE; PoE+ required for PoE passthrough"
+      "power_method": "PoE; PoE+ required for PoE passthrough",
+      "max_power_draw_w": 11
     },
     "capabilities": ["ap"]
   },
@@ -554,7 +569,8 @@
       "supported_24ghz": true,
       "supported_5ghz": true,
       "supported_6ghz": false,
-      "power_method": "PoE; PoE+ required for PoE passthrough"
+      "power_method": "PoE; PoE+ required for PoE passthrough",
+      "max_power_draw_w": 7
     },
     "capabilities": ["ap"]
   }
