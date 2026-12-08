@@ -130,8 +130,11 @@ export async function upsertDevice(
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
     ON CONFLICT (vendor_id, sku)
     DO UPDATE SET
-      price = EXCLUDED.price,
-      price_updated_at = EXCLUDED.price_updated_at,
+      price = COALESCE(EXCLUDED.price, device.price),
+      price_updated_at = CASE
+        WHEN EXCLUDED.price IS NULL THEN device.price_updated_at
+        ELSE EXCLUDED.price_updated_at
+      END,
       name = EXCLUDED.name,
       description = EXCLUDED.description,
       is_rack_mountable = EXCLUDED.is_rack_mountable,
@@ -324,6 +327,53 @@ export async function upsertFirewallSpecs(
       specs.lan_ports ?? null,
       specs.max_power_draw_w ?? null,
       specs.idps_throughput_mbps ?? null,
+    ]
+  );
+}
+
+
+export async function upsertControllerSpecs(
+  client: PoolClient,
+  deviceId: number,
+  specs: any
+): Promise<void> {
+  await client.query(
+    `INSERT INTO controller_specifications (
+      device_id,
+      controller_type,
+      max_managed_aps,
+      max_managed_switches,
+      max_managed_gateways,
+      max_managed_aps_and_switches,
+      max_managed_clients,
+      lan_ports,
+      power_method,
+      max_power_draw_w
+    )
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    ON CONFLICT (device_id)
+    DO UPDATE SET
+      controller_type = EXCLUDED.controller_type,
+      max_managed_aps = EXCLUDED.max_managed_aps,
+      max_managed_switches = EXCLUDED.max_managed_switches,
+      max_managed_gateways = EXCLUDED.max_managed_gateways,
+      max_managed_aps_and_switches =
+        EXCLUDED.max_managed_aps_and_switches,
+      max_managed_clients = EXCLUDED.max_managed_clients,
+      lan_ports = EXCLUDED.lan_ports,
+      power_method = EXCLUDED.power_method,
+      max_power_draw_w = EXCLUDED.max_power_draw_w`,
+    [
+      deviceId,
+      specs.controller_type,
+      specs.max_managed_aps,
+      specs.max_managed_switches,
+      specs.max_managed_gateways,
+      specs.max_managed_aps_and_switches ?? null,
+      specs.max_managed_clients ?? null,
+      specs.lan_ports ?? null,
+      specs.power_method ?? null,
+      specs.max_power_draw_w ?? null,
     ]
   );
 }

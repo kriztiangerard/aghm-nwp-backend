@@ -57,5 +57,104 @@
     "firewall_specs": {
       "idps_throughput_mbps": 3500
     }
+  },
+  {
+    "vendor_id": 3,
+    "sku": "UCG-Ultra",
+    "price": null,
+    "name": "Cloud Gateway Ultra",
+    "description": "Compact UniFi gateway with five physical Ethernet ports, up to four configurable WAN ports, 1000 Mbps IDS/IPS throughput and VPN support. Integrated UniFi management. Controller planning profile reserves one gateway slot and permits up to 29 APs and switches combined, derived from the advertised 30+ managed devices and 300+ simultaneous users.",
+    "is_rack_mountable": false,
+    "u_height": 0,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "gateway_router",
+    "product_line": "Compact Gateway",
+    "gateway_router_specs": {
+      "wan_ports": 2,
+      "lan_ports": 3,
+      "max_power_draw_w": 6.2,
+      "vpn_supported": true
+    },
+    "firewall_specs": {
+      "idps_throughput_mbps": 1000
+    },
+    "capabilities": [
+      "router",
+      "firewall",
+      "controller"
+    ],
+    "controller_specs": {
+      "controller_type": "integrated",
+      "max_managed_aps": 29,
+      "max_managed_switches": 29,
+      "max_managed_gateways": 1,
+      "max_managed_aps_and_switches": 29,
+      "max_managed_clients": 300
+    }
+  },
+  {
+    "vendor_id": 3,
+    "sku": "UCG-Max",
+    "price": null,
+    "name": "Cloud Gateway Max",
+    "description": "Compact UniFi gateway with five physical Ethernet ports, up to four configurable WAN ports, 2300 Mbps IDS/IPS throughput and VPN support. Integrated UniFi management. Controller planning profile reserves one gateway slot and permits up to 29 APs and switches combined, derived from the advertised 30+ managed devices and 300+ simultaneous users.",
+    "is_rack_mountable": false,
+    "u_height": 0,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "gateway_router",
+    "product_line": "Multi-Gigabit Gateway",
+    "gateway_router_specs": {
+      "wan_ports": 2,
+      "lan_ports": 3,
+      "max_power_draw_w": 16.1,
+      "vpn_supported": true
+    },
+    "firewall_specs": {
+      "idps_throughput_mbps": 2300
+    },
+    "capabilities": [
+      "router",
+      "firewall",
+      "controller"
+    ],
+    "controller_specs": {
+      "controller_type": "integrated",
+      "max_managed_aps": 29,
+      "max_managed_switches": 29,
+      "max_managed_gateways": 1,
+      "max_managed_aps_and_switches": 29,
+      "max_managed_clients": 300
+    }
+  },
+  {
+    "vendor_id": 3,
+    "sku": "UXG-Max",
+    "price": null,
+    "name": "Gateway Max",
+    "description": "Compact UniFi gateway with five physical Ethernet ports, up to four configurable WAN ports, 2300 Mbps IDS/IPS throughput and VPN support. Requires external UniFi management.",
+    "is_rack_mountable": false,
+    "u_height": 0,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "gateway_router",
+    "product_line": "Multi-Gigabit Gateway",
+    "gateway_router_specs": {
+      "wan_ports": 2,
+      "lan_ports": 3,
+      "max_power_draw_w": 9.6,
+      "vpn_supported": true
+    },
+    "firewall_specs": {
+      "idps_throughput_mbps": 2300
+    },
+    "capabilities": [
+      "router",
+      "firewall"
+    ]
   }
 ]
