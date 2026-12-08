@@ -20,6 +20,7 @@ import {
   upsertSwitchSpecs,
   upsertApSpecs,
   upsertFirewallSpecs,
+  upsertControllerSpecs,
   type DeviceResult,
 } from "./device-seed-queries";
 
@@ -102,6 +103,14 @@ async function cleanupStaleSpecifications(
     }
   }
 
+
+  if (!device.controller_specs) {
+    await client.query(
+      `DELETE FROM controller_specifications WHERE device_id = $1`,
+      [deviceId]
+    );
+  }
+
   if (device.category !== "gateway_router" || !device.firewall_specs) {
     await client.query(
       `DELETE FROM firewall_specifications WHERE device_id = $1`,
@@ -174,6 +183,15 @@ async function upsertDeviceWithSpecs(
     await upsertApSpecs(client, deviceId, device.ap_specs);
   } else {
     throw new Error(`Unsupported device category: ${device.category}`);
+  }
+
+
+  if (device.controller_specs) {
+    await upsertControllerSpecs(
+      client,
+      deviceId,
+      device.controller_specs
+    );
   }
 
   await linkCapabilities(

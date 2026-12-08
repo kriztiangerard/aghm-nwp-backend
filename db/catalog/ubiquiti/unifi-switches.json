@@ -45,7 +45,7 @@
       "poe_budget_w": 1050,
       "layer": 3,
       "switching_capacity_gbps": 460,
-      "max_power_draw_w": 150
+      "max_power_draw_w": 1200
     },
     "capabilities": [
       "switch"
@@ -71,7 +71,164 @@
       "poe_ports": 48,
       "poe_budget_w": 2150,
       "layer": 3,
-      "switching_capacity_gbps": 680
+      "switching_capacity_gbps": 680,
+      "max_power_draw_w": 2400
+    },
+    "capabilities": [
+      "switch"
+    ]
+  },
+  {
+    "vendor_id": 3,
+    "sku": "USW-Lite-8-PoE",
+    "price": null,
+    "name": "Switch Lite 8 PoE",
+    "description": "Managed Layer 2 switch with 8 Gigabit RJ45 ports, 0 SFP uplinks, 4 PoE+ ports and 52 W PoE budget.",
+    "is_rack_mountable": false,
+    "u_height": 0,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "switch",
+    "product_line": "Lite",
+    "switch_specs": {
+      "port_count": 8,
+      "sfp_ports": 0,
+      "layer": 2,
+      "switching_capacity_gbps": 16,
+      "max_power_draw_w": 60,
+      "poe_ports": 4,
+      "poe_budget_w": 52
+    },
+    "capabilities": [
+      "switch"
+    ]
+  },
+  {
+    "vendor_id": 3,
+    "sku": "USW-Lite-16-PoE",
+    "price": null,
+    "name": "Switch Lite 16 PoE",
+    "description": "Managed Layer 2 switch with 16 Gigabit RJ45 ports, 0 SFP uplinks, 8 PoE+ ports and 45 W PoE budget.",
+    "is_rack_mountable": false,
+    "u_height": 0,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "switch",
+    "product_line": "Lite",
+    "switch_specs": {
+      "port_count": 16,
+      "sfp_ports": 0,
+      "layer": 2,
+      "switching_capacity_gbps": 32,
+      "max_power_draw_w": 60,
+      "poe_ports": 8,
+      "poe_budget_w": 45
+    },
+    "capabilities": [
+      "switch"
+    ]
+  },
+  {
+    "vendor_id": 3,
+    "sku": "USW-24",
+    "price": null,
+    "name": "Standard 24",
+    "description": "Managed Layer 2 switch with 24 Gigabit RJ45 ports, 2 SFP uplinks, 0 PoE+ ports and 0 W PoE budget.",
+    "is_rack_mountable": true,
+    "u_height": 1,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "switch",
+    "product_line": "Standard",
+    "switch_specs": {
+      "port_count": 26,
+      "sfp_ports": 2,
+      "layer": 2,
+      "switching_capacity_gbps": 52,
+      "max_power_draw_w": 25,
+      "sfp_form_factor": "SFP"
+    },
+    "capabilities": [
+      "switch"
+    ]
+  },
+  {
+    "vendor_id": 3,
+    "sku": "USW-24-POE",
+    "price": null,
+    "name": "Standard 24 PoE",
+    "description": "Managed Layer 2 switch with 24 Gigabit RJ45 ports, 2 SFP uplinks, 16 PoE+ ports and 95 W PoE budget.",
+    "is_rack_mountable": true,
+    "u_height": 1,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "switch",
+    "product_line": "Standard",
+    "switch_specs": {
+      "port_count": 26,
+      "sfp_ports": 2,
+      "layer": 2,
+      "switching_capacity_gbps": 52,
+      "max_power_draw_w": 120,
+      "sfp_form_factor": "SFP",
+      "poe_ports": 16,
+      "poe_budget_w": 95
+    },
+    "capabilities": [
+      "switch"
+    ]
+  },
+  {
+    "vendor_id": 3,
+    "sku": "USW-48",
+    "price": null,
+    "name": "Standard 48",
+    "description": "Managed Layer 2 switch with 48 Gigabit RJ45 ports, 4 SFP uplinks, 0 PoE+ ports and 0 W PoE budget.",
+    "is_rack_mountable": true,
+    "u_height": 1,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "switch",
+    "product_line": "Standard",
+    "switch_specs": {
+      "port_count": 52,
+      "sfp_ports": 4,
+      "layer": 2,
+      "switching_capacity_gbps": 104,
+      "max_power_draw_w": 40,
+      "sfp_form_factor": "SFP"
+    },
+    "capabilities": [
+      "switch"
+    ]
+  },
+  {
+    "vendor_id": 3,
+    "sku": "USW-48-POE",
+    "price": null,
+    "name": "Standard 48 PoE",
+    "description": "Managed Layer 2 switch with 48 Gigabit RJ45 ports, 4 SFP uplinks, 32 PoE+ ports and 195 W PoE budget.",
+    "is_rack_mountable": true,
+    "u_height": 1,
+    "lifecycle_status": "active",
+    "eos_date": null,
+    "eol_date": null,
+    "category": "switch",
+    "product_line": "Standard",
+    "switch_specs": {
+      "port_count": 52,
+      "sfp_ports": 4,
+      "layer": 2,
+      "switching_capacity_gbps": 104,
+      "max_power_draw_w": 240,
+      "sfp_form_factor": "SFP",
+      "poe_ports": 32,
+      "poe_budget_w": 195
     },
     "capabilities": [
       "switch"
