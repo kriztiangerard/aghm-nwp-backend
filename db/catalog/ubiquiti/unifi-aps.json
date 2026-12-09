@@ -125,7 +125,7 @@
       "supported_6ghz": false,
       "power_method": "PoE",
       "max_power_draw_w": 14,
-      "poe_standard": "af"
+      "poe_standard": "at"
     },
     "capabilities": ["ap"]
   },
@@ -151,7 +151,7 @@
       "supported_6ghz": false,
       "power_method": "PoE",
       "max_power_draw_w": 13,
-      "poe_standard": "af"
+      "poe_standard": "at"
     },
     "capabilities": ["ap"]
   },
@@ -229,7 +229,7 @@
       "supported_6ghz": false,
       "max_power_draw_w": 13,
       "power_method": "PoE; PoE+ required for PoE output",
-      "poe_standard": "af"
+      "poe_standard": "at"
     },
     "capabilities": ["ap"]
   },
@@ -385,7 +385,7 @@
       "supported_6ghz": false,
       "power_method": "PoE",
       "max_power_draw_w": 13,
-      "poe_standard": "af"
+      "poe_standard": "at"
     },
     "capabilities": ["ap"]
   },
