@@ -265,9 +265,10 @@ export async function upsertApSpecs(
       supported_5ghz,
       supported_6ghz,
       max_power_draw_w,
-      power_method
+      power_method,
+      poe_standard
     )
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
     ON CONFLICT (device_id)
     DO UPDATE SET
       wifi_standard = EXCLUDED.wifi_standard,
@@ -277,7 +278,8 @@ export async function upsertApSpecs(
       supported_5ghz = EXCLUDED.supported_5ghz,
       supported_6ghz = EXCLUDED.supported_6ghz,
       max_power_draw_w = EXCLUDED.max_power_draw_w,
-      power_method = EXCLUDED.power_method`,
+      power_method = EXCLUDED.power_method,
+      poe_standard = COALESCE(EXCLUDED.poe_standard, ap_specifications.poe_standard)`,
     [
       deviceId,
       specs.wifi_standard,
@@ -288,6 +290,7 @@ export async function upsertApSpecs(
       specs.supported_6ghz,
       specs.max_power_draw_w ?? null,
       specs.power_method ?? null,
+      specs.poe_standard ?? null,
     ]
   );
 }
